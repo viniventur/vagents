@@ -1,0 +1,106 @@
+{
+  "versao": 1,
+  "nome": "vAgents",
+  "resumo": "As sessões do Claude Code desta máquina, com a árvore dos subagentes e o estado ao vivo, num app de bandeja para Windows em Tauri 2, Rust e React.",
+  "conferido": "2026-12-01",
+  "zonas": [
+    { "id": "computador", "nome": "No seu computador", "icone": "laptop" },
+    { "id": "fora", "nome": "Serviços de fora", "icone": "globe" }
+  ],
+  "componentes": [
+    {
+      "id": "interface", "nome": "Interface", "papel": "o mapa e a lista, em React", "icone": "app-window",
+      "zona": "computador", "coluna": 0, "linha": 0,
+      "descricao": "A janela principal, no WebView2: as sessões no mapa ou na lista, o painel de cada uma, os grupos e as cores, os Ajustes e o Salvar como. Fala com o núcleo só pelo IPC do Tauri. No desenvolvimento, o Vite serve a tela na porta 1430; o pnpm dev a abre no navegador, com sessões de exemplo.",
+      "pastas": ["src", "shared"], "tecnologias": ["React 19", "Vite", "Tailwind 4", "React Flow"],
+      "vivo": { "porta": 1430 }
+    },
+    {
+      "id": "github", "nome": "GitHub", "papel": "as versões e o instalador", "icone": "git-branch",
+      "zona": "fora", "coluna": 3, "linha": 0,
+      "descricao": "A tela consulta a última Release na API pública, no máximo a cada 6 h, para a pílula de versão nova; dá para desligar nos Ajustes. As versões saem daqui: o instalador NSIS, gerado com o pnpm app:build e anexado à mão a uma Release com o gh release create.",
+      "url": "https://github.com/viniventur/vagents/releases"
+    },
+    {
+      "id": "nucleo", "nome": "Núcleo Tauri", "papel": "a vigia, a bandeja e o IPC", "icone": "cpu",
+      "zona": "computador", "coluna": 0, "linha": 1,
+      "descricao": "A casca em Rust. A linha vigia pede o retrato a cada segundo e, quando ele muda, manda para a tela, põe o ponto magenta na bandeja e decide os avisos. Também os comandos da tela, o Salvar como (com o PDF do WebView2) e o abrir com o Windows. Fechar a janela a destrói, e o app fica na bandeja com uns 8 MB.",
+      "pastas": ["src-tauri/src", "src-tauri/tauri.conf.json"], "tecnologias": ["Tauri 2", "Rust", "WebView2"]
+    },
+    {
+      "id": "sessoes", "nome": "Leitura das sessões", "papel": "monta o retrato", "icone": "search",
+      "zona": "computador", "coluna": 1, "linha": 1,
+      "descricao": "A biblioteca vagents-sessoes, sem Tauri e com testes próprios: lê o registro das sessões abertas, os históricos de trás para frente (depois, só o que cresce) e os subagentes, e monta o retrato. É a única parte que conhece os formatos do Claude Code.",
+      "pastas": ["src-tauri/sessoes"], "tecnologias": ["Rust"]
+    },
+    {
+      "id": "arquivos", "nome": "Arquivos do Claude", "papel": "sessions/ e projects/", "icone": "file-text",
+      "zona": "computador", "coluna": 2, "linha": 1,
+      "descricao": "Em cada pasta de configuração do Claude Code (a CLAUDE_CONFIG_DIR e as .claude e .claude-* do seu usuário): sessions/<pid>.json, com o estado de cada sessão aberta, e projects/, com os históricos e os subagentes de cada uma."
+    },
+    {
+      "id": "aviso", "nome": "Popup de aviso", "papel": "esperando você ou terminou", "icone": "bell",
+      "zona": "computador", "coluna": 0, "linha": 2,
+      "descricao": "Uma janela pequena no canto de baixo, sem moldura e sem roubar o foco, com um toque curto; cabem três empilhadas. Fica quieto em tela cheia, numa apresentação ou com a tela bloqueada.",
+      "pastas": ["src/Aviso.tsx", "src-tauri/src/aviso.rs", "src-tauri/src/avisos.rs"]
+    },
+    {
+      "id": "config", "nome": "Pasta do app", "papel": "preferências e grupos", "icone": "folder",
+      "zona": "computador", "coluna": 1, "linha": 2,
+      "descricao": "Em %APPDATA%\\br.com.viniciusventura.vagents, sem banco: preferencias.json (o tema e os avisos), organizacao.json (os grupos, os nomes, as cores e as regras por pasta), vagents.config.json (as contas do Claude Code) e toques/, os sons que você enviou."
+    },
+    {
+      "id": "claude-code", "nome": "Claude Code", "papel": "as suas sessões", "icone": "bot",
+      "zona": "computador", "coluna": 2, "linha": 2,
+      "descricao": "Cada sessão aberta grava o próprio estado, o histórico e os subagentes. O vAgents não fala com ele, sem hooks nem configuração: só lê o que ele grava. Testado no Claude Code 2.1.319."
+    }
+  ],
+  "ligacoes": [
+    { "de": "interface", "para": "nucleo", "rotulo": "IPC" },
+    { "de": "interface", "para": "github", "rotulo": "última versão" },
+    { "de": "nucleo", "para": "sessoes", "rotulo": "a cada 1 s" },
+    { "de": "nucleo", "para": "aviso" },
+    { "de": "nucleo", "para": "config", "rotulo": "JSON" },
+    { "de": "sessoes", "para": "arquivos", "rotulo": "só lê" },
+    { "de": "sessoes", "para": "config", "rotulo": "as contas" },
+    { "de": "claude-code", "para": "arquivos", "rotulo": "grava" }
+  ],
+  "fluxos": [
+    {
+      "id": "ao-vivo", "nome": "Ver as sessões ao vivo",
+      "passos": [
+        { "em": "claude-code", "texto": "Você pede algo numa sessão do Claude Code, e ela grava o estado e cada passo." },
+        { "em": "arquivos", "texto": "O estado vai para sessions/, e o histórico e os subagentes, para projects/." },
+        { "em": "sessoes", "texto": "A cada segundo, a leitura relê o registro e só o que cresceu nos históricos, e monta o retrato." },
+        { "em": "nucleo", "texto": "Quando o retrato muda, a vigia o manda para a tela e atualiza a bandeja." },
+        { "em": "interface", "texto": "A tela redesenha as caixas, com a árvore dos subagentes e o passo atual de cada um." }
+      ]
+    },
+    {
+      "id": "esperando", "nome": "Avisar que uma sessão espera por você",
+      "passos": [
+        { "em": "claude-code", "texto": "Uma sessão para numa permissão ou numa pergunta e grava que está esperando." },
+        { "em": "sessoes", "texto": "No segundo seguinte, a leitura vê a sessão esperando." },
+        { "em": "nucleo", "texto": "A vigia vê que ela passou a esperar, põe o ponto magenta na bandeja e, se não avisou dela nos últimos 30 s, avisa." },
+        { "em": "aviso", "texto": "O popup desliza no canto, com duas batidas de madeira, sem roubar o foco." },
+        { "em": "interface", "texto": "Um clique no popup abre a janela principal naquela sessão." }
+      ]
+    },
+    {
+      "id": "organizar", "nome": "Organizar as sessões em grupos",
+      "passos": [
+        { "em": "interface", "texto": "Você arrasta uma sessão para um grupo, dá um nome a ela ou escolhe uma cor." },
+        { "em": "nucleo", "texto": "Um quarto de segundo depois, a tela manda a organização inteira ao núcleo, pelo IPC." },
+        { "em": "config", "texto": "O núcleo grava o organizacao.json, e o popup de aviso passa a usar o mesmo nome da tela." }
+      ]
+    },
+    {
+      "id": "versao", "nome": "Ver se saiu uma versão nova",
+      "passos": [
+        { "em": "interface", "texto": "No máximo a cada 6 h, a tela pergunta ao GitHub pela última Release." },
+        { "em": "github", "texto": "A API pública responde com a versão e a página dela; nada seu vai junto." },
+        { "em": "interface", "texto": "Se ela for mais nova que a instalada, a pílula de versão nova aparece na barra e abre a página da Release." }
+      ]
+    }
+  ]
+}
