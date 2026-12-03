@@ -59,6 +59,7 @@ import {
 import { api, type Preferencias, type Tema, type TipoDeAviso } from './lib/api.ts'
 import { copiarTexto } from './lib/copiar.ts'
 import { TUDO_ABERTO, TUDO_FECHADO, abrirDobras, acaoDoTudo, alternarDobra, montarLista, type Lista } from './lib/lista.ts'
+import { escalaDaPinca, zoomNoPonto } from './lib/pinca.ts'
 import { MAIOR_ARQUIVO, PROPRIO, TOQUES, arquivoParaWav } from './lib/toque.ts'
 import {
   alternarRecolhido,
@@ -102,6 +103,9 @@ const JANELAS_DAS_ENCERRADAS = [
  * antes de ele rodar, no quadro seguinte.
  */
 const ENQUADRAMENTO = { padding: 0.06 }
+/** Os limites do zoom do mapa (o React Flow e a pinça). */
+const ZOOM_MIN = 0.05
+const ZOOM_MAX = 1.75
 /** O alvo "criar um grupo novo" do arraste (a área que aparece na barra). */
 const NOVO_GRUPO = '__novo-grupo__'
 type Vista = 'mapa' | 'lista'
@@ -286,6 +290,46 @@ function Tela() {
       window.removeEventListener('focus', aoMostrar)
     }
   }, [rf])
+
+  // A pinça do touchpad (e o Ctrl + roda) no mapa: o zoom segue os dedos, com o ponto sob o cursor parado
+  // (lib/pinca.ts). Fica antes do React Flow, que no Windows faria um zoom lento demais. Sobre o
+  // minimapa e os botões do canto, fica o que o React Flow já faz; fora do mapa, nada.
+  useEffect(() => {
+    const el = canvas.current
+    if (!el) return
+    const aoPincar = (e: WheelEvent) => {
+      if (!e.ctrlKey || vistaRef.current !== 'mapa' || !(e.target instanceof Element)) return
+      const mapa = e.target.closest('.react-flow')
+      if (!mapa || e.target.closest('.react-flow__panel, .nowheel')) return
+      e.preventDefault()
+      e.stopPropagation()
+      const caixa = mapa.getBoundingClientRect()
+      const ponto = { x: e.clientX - caixa.left, y: e.clientY - caixa.top }
+      void rf.setViewport(zoomNoPonto(rf.getViewport(), ponto, escalaDaPinca(e.deltaY), ZOOM_MIN, ZOOM_MAX))
+      // Um zoom seu tira do modo acompanhar, como o da roda.
+      setAcompanhar(false)
+    }
+    el.addEventListener('wheel', aoPincar, { capture: true, passive: false })
+    return () => el.removeEventListener('wheel', aoPincar, true)
+  }, [rf])
+
+  // A janela deixa o WebView2 receber a pinça (o zoomHotkeysEnabled do tauri.conf.json), e junto vem o
+  // zoom da página inteira no Ctrl + roda e no Ctrl + "+", "-" e "0". O zoom é só do mapa: a página não
+  // aumenta nem diminui, nem com a pinça fora do mapa.
+  useEffect(() => {
+    const roda = (e: WheelEvent) => {
+      if (e.ctrlKey) e.preventDefault()
+    }
+    const tecla = (e: KeyboardEvent) => {
+      if (e.ctrlKey && ['+', '-', '=', '_', '0'].includes(e.key)) e.preventDefault()
+    }
+    window.addEventListener('wheel', roda, { capture: true, passive: false })
+    window.addEventListener('keydown', tecla, true)
+    return () => {
+      window.removeEventListener('wheel', roda, true)
+      window.removeEventListener('keydown', tecla, true)
+    }
+  }, [])
 
   // Quando o React Flow termina de medir os nós (ao abrir, ou quando entram nós novos), reenquadra.
   const nosMedidos = useNodesInitialized()
@@ -765,8 +809,8 @@ function Tela() {
                 nodesConnectable={false}
                 elementsSelectable={false}
                 zoomOnDoubleClick={false}
-                minZoom={0.05}
-                maxZoom={1.75}
+                minZoom={ZOOM_MIN}
+                maxZoom={ZOOM_MAX}
                 fitView
                 fitViewOptions={ENQUADRAMENTO}
                 colorMode={temaAplicado === 'escuro' ? 'dark' : 'light'}

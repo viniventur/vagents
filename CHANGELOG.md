@@ -1,5 +1,13 @@
 # Mudanças
 
+## 0.3.2 — 2026-12-03
+
+- **Zoom com a pinça do touchpad:** abrir e fechar os dois dedos no touchpad do notebook não fazia nada
+  no mapa. Agora aproxima e afasta, acompanhando os dedos, com o ponto embaixo do cursor parado no
+  lugar. O Ctrl + roda do mouse dá o mesmo zoom da roda sozinha.
+- **Só o mapa muda de tamanho:** a pinça fora do mapa (na barra, no painel ou na lista) e o Ctrl + "+",
+  "-" e "0" não aumentam nem diminuem a janela inteira.
+
 ## 0.3.1 — 2026-11-27
 
 - **Shell rodando:** quando o Claude termina a vez mas deixa um shell rodando em segundo plano (o
