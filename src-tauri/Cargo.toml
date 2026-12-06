@@ -1,6 +1,6 @@
 [package]
 name = "vagents"
-version = "0.3.2"
+version = "0.4.0"
 description = "vAgents: as sessões do Claude Code e os subagentes de cada uma, ao vivo"
 authors = ["Vinícius Ventura"]
 license = "MIT"

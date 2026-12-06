@@ -8,7 +8,8 @@
 //! | `<config>/sessions/<pid>.json` | as sessões abertas e o estado: `status` = `busy`, `shell` (parada, com um shell em segundo plano rodando), `idle` ou `waiting` (com `waitingFor`) |
 //! | `<config>/projects/<pasta>/<sessão>.jsonl` | o histórico: `ai-title` (tema), `last-prompt` (descrição), o último passo, modelo e branch |
 //! | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.meta.json` | cada subagente: tipo, descrição, `spawnDepth`, `toolUseId` (quem o criou) e `finished` |
-//! | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.jsonl` | o passo atual de cada subagente |
+//! | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.jsonl` | o passo atual de cada subagente e se ele foi parado no meio (`[Request interrupted by user]`) |
+//! | `<config>/projects/<pasta>/<sessão>/subagents/workflows/<run>/` | os agentes de um Workflow (os mesmos dois arquivos) e o `journal.jsonl`, com o `result` de cada um que terminou |
 //!
 //! Os históricos são lidos do fim para o começo e depois só no que cresce, então arquivos de dezenas
 //! de MB não pesam.
@@ -39,6 +40,7 @@ mod paths;
 mod registry;
 mod subagents;
 mod transcript;
+mod workflows;
 
 #[cfg(test)]
 mod tests;

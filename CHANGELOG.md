@@ -1,5 +1,20 @@
 # Mudanças
 
+## 0.4.0 - 2026-12-06
+
+- **O subagente parado não fica mais "rodando":** um subagente parado no meio (pelo Esc, ou pelo
+  agente que o lançou) continuava como rodando, com o "Pensando…", enquanto a sessão trabalhava, por
+  horas. Agora ele aparece como **Interrompido**: o histórico dele termina no "[Request interrupted by
+  user]", e é isso que conta.
+- **Os Workflows aparecem:** os agentes de um Workflow (a ferramenta que orquestra vários subagentes
+  por um script) ficam numa pasta à parte, e o vAgents não os via; o "1 rodando" apontava para outro
+  agente. Agora cada run é um cartão ligado ao agente principal, com o título do script e o agente que
+  roda agora ("Implementar: tarefa 3"). Os agentes saem dele, cada um com a fase no lugar do tipo, e
+  contam como concluídos quando o Workflow registra o resultado. Um agente calado por mais de 15
+  minutos, sem resultado, conta como interrompido.
+- **O último passo de um subagente** diz "Entregando o resultado", no lugar do nome interno da
+  ferramenta (StructuredOutput, SubagentHandback).
+
 ## 0.3.2 — 2026-12-03
 
 - **Zoom com a pinça do touchpad:** abrir e fechar os dois dedos no touchpad do notebook não fazia nada

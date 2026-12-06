@@ -25,6 +25,8 @@ pub(crate) struct AgentMeta {
     pub(crate) tool_use_id: Option<String>,
     pub(crate) spawn_depth: Option<u32>,
     pub(crate) finished: bool,
+    /// A fase do Workflow em que o agente roda ("Implementar", "Revisar"...), nos agentes de Workflow.
+    pub(crate) workflow_phase: Option<String>,
 }
 
 /// Sem o "finished", um subagente que escreveu há pouco ainda conta como rodando.
@@ -58,17 +60,24 @@ pub(crate) fn parse_meta(content: Option<&str>) -> Option<AgentMeta> {
             .and_then(Value::as_f64)
             .map(|depth| depth as u32),
         finished: r.get("finished") == Some(&Value::Bool(true)),
+        workflow_phase: non_empty(r.get("workflowPhase")),
     })
 }
 
+/// `interrupted`: o histórico dele termina no "[Request interrupted by user]". Sem isso, um
+/// subagente parado no meio contava como rodando enquanto a sessão trabalhava, por horas.
 pub(crate) fn agent_status(
     meta: Option<&AgentMeta>,
+    interrupted: bool,
     session: SessionStatus,
     last_write_at: i64,
     now: i64,
 ) -> AgentStatus {
     if meta.is_some_and(|m| m.finished) {
         return AgentStatus::Done;
+    }
+    if interrupted {
+        return AgentStatus::Interrupted;
     }
     if matches!(session, SessionStatus::Running | SessionStatus::Waiting) {
         return AgentStatus::Running;
@@ -205,7 +214,13 @@ impl AgentTracker {
             model: self.info.model.clone().or_else(|| {
                 meta.and_then(|m| m.picked_effort_model.clone().or_else(|| m.model.clone()))
             }),
-            status: agent_status(meta, session, self.updated_at, now),
+            status: agent_status(
+                meta,
+                self.info.interrupted == Some(true),
+                session,
+                self.updated_at,
+                now,
+            ),
             started_at: self.started_at,
             updated_at: self.updated_at,
             activity: self.info.activity.clone(),
@@ -264,7 +279,16 @@ pub(crate) fn resolve_parents(agents: &mut [AgentTracker], now: i64) {
     }
 }
 
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+/// O id de um arquivo de subagente: `agent-<id>.meta.json` ou `agent-<id>.jsonl`.
+pub(crate) fn agent_id(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("agent-")?;
+    let id = rest
+        .strip_suffix(".meta.json")
+        .or_else(|| rest.strip_suffix(".jsonl"))?;
+    (!id.is_empty()).then_some(id)
+}
+
+pub(crate) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     !needle.is_empty()
         && haystack
             .windows(needle.len())

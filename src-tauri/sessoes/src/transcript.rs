@@ -20,6 +20,9 @@ pub(crate) struct TranscriptInfo {
     pub(crate) activity: Option<String>,
     pub(crate) activity_at: Option<i64>,
     pub(crate) last_at: Option<i64>,
+    /// A última mensagem é o "[Request interrupted by user]": o subagente foi parado no meio (pelo
+    /// Esc, ou pelo agente que o lançou) e não volta mais, mesmo sem o "finished" no meta.
+    pub(crate) interrupted: Option<bool>,
 }
 
 /// Overwrite: as linhas chegam em ordem (o arquivo crescendo) e a mais nova vence.
@@ -94,11 +97,17 @@ pub(crate) fn apply_entry(info: &mut TranscriptInfo, e: &Json, mode: Mode, sidec
         return;
     };
     if kind == Some("user") {
+        set(
+            &mut info.interrupted,
+            Some(is_interruption(msg.get("content"))),
+            mode,
+        );
         if e.get("isMeta") != Some(&Value::Bool(true)) {
             set(&mut info.user_prompt, prompt_text(msg.get("content")), mode);
         }
         return;
     }
+    set(&mut info.interrupted, Some(false), mode);
     if let Some(model) = text(msg.get("model")).filter(|m| !m.starts_with('<')) {
         set(&mut info.model, Some(model), mode);
     }
@@ -171,6 +180,8 @@ pub(crate) fn describe_tool(name: &str, input: &Json) -> String {
         "Skill" => with_detail("Skill", s("skill")),
         "AskUserQuestion" => "Fazendo uma pergunta para você".to_string(),
         "TodoWrite" => "Atualizando a lista de tarefas".to_string(),
+        // O último passo de um subagente: devolver o que achou a quem o lançou.
+        "StructuredOutput" | "SubagentHandback" => "Entregando o resultado".to_string(),
         _ if name.starts_with("mcp__") => {
             // mcp__<servidor>__<ferramenta>
             let mut parts = name.split("__").skip(1);
@@ -192,20 +203,33 @@ fn with_detail(label: &str, detail: Option<String>) -> String {
     }
 }
 
+/// O texto de uma mensagem: ela mesma, se for um texto, ou os blocos de texto juntos.
+fn content_text(content: Option<&Value>) -> Option<String> {
+    match content? {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(blocks) => Some(
+            blocks
+                .iter()
+                .filter_map(Value::as_object)
+                .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+                .filter_map(|b| b.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        _ => None,
+    }
+}
+
+/// A mensagem que o Claude Code grava quando o trabalho é parado no meio: "[Request interrupted by
+/// user]" ou "[Request interrupted by user for tool use]".
+fn is_interruption(content: Option<&Value>) -> bool {
+    content_text(content).is_some_and(|raw| js_trim(&raw).starts_with("[Request interrupted"))
+}
+
 /// O texto de um pedido seu. Comandos, saídas de comandos e avisos do sistema chegam como
 /// `<tag>...` e não contam.
 fn prompt_text(content: Option<&Value>) -> Option<String> {
-    let raw = match content? {
-        Value::String(s) => s.clone(),
-        Value::Array(blocks) => blocks
-            .iter()
-            .filter_map(Value::as_object)
-            .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
-            .filter_map(|b| b.get("text").and_then(Value::as_str))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => return None,
-    };
+    let raw = content_text(content)?;
     let value = js_trim(&raw);
     if value.is_empty() || value.starts_with('<') || value.starts_with("[Request interrupted") {
         return None;

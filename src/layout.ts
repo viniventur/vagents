@@ -175,9 +175,12 @@ export function collapse(list: AgentView[], expanded: boolean): { shown: AgentVi
   return { shown: [...rodando, ...keep], hidden }
 }
 
+/** O cartão de um run de Workflow: agrupa os agentes do run, mas não é um subagente. */
+export const TIPO_WORKFLOW = 'workflow'
+
 export function countAgents(agents: AgentView[]): Counts {
   const counts: Counts = { running: 0, done: 0, interrupted: 0 }
-  for (const a of agents) counts[a.status]++
+  for (const a of agents) if (a.agentType !== TIPO_WORKFLOW) counts[a.status]++
   return counts
 }
 

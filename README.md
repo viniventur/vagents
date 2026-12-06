@@ -108,7 +108,13 @@ subagentes, e deles os que eles criaram, cada um com o tipo, o tempo e o passo a
 (`Bash: pnpm test`, `Read: checkout.ts`). Os que estão rodando ficam em cima; depois vêm os que
 terminaram, do mais recente ao mais antigo. As ligações dos que estão rodando ganham pontos correndo,
 o card do agente principal, enquanto ele roda, ganha uma luz que dá a volta nele, e a sessão que
-espera por você pulsa em magenta.
+espera por você pulsa em magenta. Um subagente parado no meio (pelo Esc, ou pelo agente que o lançou)
+aparece como **Interrompido**, mesmo com a sessão ainda trabalhando.
+
+Um **Workflow** (a ferramenta que orquestra vários subagentes por um script) vira um cartão próprio,
+ligado ao agente principal, com o título do script e o agente que está rodando agora. Os agentes do
+Workflow saem desse cartão, cada um com a fase ("Planejar", "Implementar", "Revisar") no lugar do tipo,
+e terminam quando o Workflow registra o resultado deles.
 
 ![Uma sessão esperando resposta, com três subagentes concluídos e dois rodando, as ligações animadas](docs/arvore.webp)
 
@@ -329,7 +335,8 @@ Nada de hooks nem de configuração no Claude Code: o vAgents lê, a cada segund
 | `<config>/sessions/<pid>.json` | as sessões abertas e o estado: `status` = `busy`, `shell` (parada, com um shell em segundo plano rodando), `idle` ou `waiting` (com `waitingFor`) |
 | `<config>/projects/<pasta>/<sessão>.jsonl` | o histórico: `ai-title` (tema), `last-prompt` (descrição), o passo atual, o modelo e a branch |
 | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.meta.json` | cada subagente: tipo, descrição, `spawnDepth`, `toolUseId` (quem o criou) e `finished` |
-| `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.jsonl` | o passo atual de cada subagente |
+| `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.jsonl` | o passo atual de cada subagente e se ele foi parado no meio |
+| `<config>/projects/<pasta>/<sessão>/subagents/workflows/<run>/` | os agentes de um Workflow (os mesmos dois arquivos) e o `journal.jsonl`, que diz quais terminaram |
 
 Os históricos são lidos do fim para o começo e depois só no que cresce, então arquivos de dezenas de
 MB não pesam.
@@ -382,7 +389,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.3.2 src-tauri/target/release/bundle/nsis/vAgents_0.3.2_x64-setup.exe --title "vAgents 0.3.2" --notes-file docs/release-0.3.2.md
+gh release create v0.4.0 src-tauri/target/release/bundle/nsis/vAgents_0.4.0_x64-setup.exe --title "vAgents 0.4.0" --notes-file docs/release-0.4.0.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.
@@ -403,6 +410,7 @@ src-tauri/sessoes/   a leitura das sessões do Claude Code (Rust, sem Tauri, com
   registry.rs        sessions/<pid>.json: as sessões abertas e o estado
   transcript.rs      o que interessa nos históricos (tema, pedido, passo atual)
   subagents.rs       os subagentes e quem criou quem
+  workflows.rs       os runs de Workflow, cada um com os seus agentes
   monitor.rs         o retrato de todas as sessões, a cada segundo, só quando muda
 src-tauri/src/
   lib.rs             a janela, os comandos, as contas e a linha que acompanha as sessões

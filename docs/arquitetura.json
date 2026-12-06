@@ -2,7 +2,7 @@
   "versao": 1,
   "nome": "vAgents",
   "resumo": "As sessões do Claude Code desta máquina, com a árvore dos subagentes e o estado ao vivo, num app de bandeja para Windows em Tauri 2, Rust e React.",
-  "conferido": "2026-12-01",
+  "conferido": "2026-12-06",
   "zonas": [
     { "id": "computador", "nome": "No seu computador", "icone": "laptop" },
     { "id": "fora", "nome": "Serviços de fora", "icone": "globe" }
@@ -30,13 +30,13 @@
     {
       "id": "sessoes", "nome": "Leitura das sessões", "papel": "monta o retrato", "icone": "search",
       "zona": "computador", "coluna": 1, "linha": 1,
-      "descricao": "A biblioteca vagents-sessoes, sem Tauri e com testes próprios: lê o registro das sessões abertas, os históricos de trás para frente (depois, só o que cresce) e os subagentes, e monta o retrato. É a única parte que conhece os formatos do Claude Code.",
+      "descricao": "A biblioteca vagents-sessoes, sem Tauri e com testes próprios: lê o registro das sessões abertas, os históricos de trás para frente (depois, só o que cresce), os subagentes e os runs de Workflow, e monta o retrato. É a única parte que conhece os formatos do Claude Code.",
       "pastas": ["src-tauri/sessoes"], "tecnologias": ["Rust"]
     },
     {
       "id": "arquivos", "nome": "Arquivos do Claude", "papel": "sessions/ e projects/", "icone": "file-text",
       "zona": "computador", "coluna": 2, "linha": 1,
-      "descricao": "Em cada pasta de configuração do Claude Code (a CLAUDE_CONFIG_DIR e as .claude e .claude-* do seu usuário): sessions/<pid>.json, com o estado de cada sessão aberta, e projects/, com os históricos e os subagentes de cada uma."
+      "descricao": "Em cada pasta de configuração do Claude Code (a CLAUDE_CONFIG_DIR e as .claude e .claude-* do seu usuário): sessions/<pid>.json, com o estado de cada sessão aberta, e projects/, com os históricos, os subagentes e os agentes de cada Workflow (com o journal do run) de cada uma."
     },
     {
       "id": "aviso", "nome": "Popup de aviso", "papel": "esperando você ou terminou", "icone": "bell",

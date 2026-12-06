@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentView, SessionView, Snapshot } from '../shared/model.ts'
-import { SEM_GRUPO, SIZE, areaNoPonto, buildGraph, collapse, perColumn, porRecencia, roundedPath } from '../src/layout.ts'
+import { SEM_GRUPO, SIZE, areaNoPonto, buildGraph, collapse, countAgents, perColumn, porRecencia, roundedPath } from '../src/layout.ts'
 import { VAZIA, alternarRecolhido, criarGrupo, moverSessao } from '../src/lib/organizacao.ts'
 
 const agent = (id: string, status: AgentView['status'], updatedAt: number, parentId: string | null = null): AgentView => ({
@@ -54,6 +54,18 @@ describe('collapse', () => {
   it('não cria um "+1"', () => {
     const list = Array.from({ length: 4 }, (_, i) => agent(`d${i}`, 'done', i))
     expect(collapse(list, false).hidden).toEqual([])
+  })
+})
+
+describe('countAgents', () => {
+  it('conta os agentes de um Workflow, mas não o cartão do run', () => {
+    const lista = [
+      agent('a1', 'interrupted', 10),
+      { ...agent('wf_1', 'running', 50), agentType: 'workflow' },
+      { ...agent('w1', 'done', 20, 'wf_1'), agentType: 'Implementar' },
+      { ...agent('w2', 'running', 50, 'wf_1'), agentType: 'Revisar' },
+    ]
+    expect(countAgents(lista)).toEqual({ running: 1, done: 1, interrupted: 1 })
   })
 })
 

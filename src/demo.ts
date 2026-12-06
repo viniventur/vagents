@@ -64,6 +64,11 @@ export function retratoDeExemplo(agora: number): Snapshot {
           agente('b1', 'Mapear as dependências da tabela', 'Explore', 'done', ha(22), ha(15), '4 views e 2 triggers.'),
           agente('b2', 'Migrar a tabela de pedidos', 'general-purpose', 'running', ha(14), ha(0), 'Bash: Copia o lote 37 de 52'),
           agente('b3', 'Validar as contagens', 'general-purpose', 'running', ha(5), ha(0), 'Read: checagem.sql', 'b2'),
+          // Um Workflow: o cartão do run e, ligados a ele, os agentes, cada um com a fase no lugar do tipo.
+          agente('wf_revisao', 'Revisar a migração por três lentes', 'workflow', 'running', ha(10), ha(0), 'Revisar: Lente de desempenho'),
+          agente('w1', 'Lente de correção', 'Revisar', 'done', ha(10), ha(4), 'Entregando o resultado', 'wf_revisao'),
+          agente('w2', 'Lente de segurança', 'Revisar', 'done', ha(10), ha(3), 'Entregando o resultado', 'wf_revisao'),
+          agente('w3', 'Lente de desempenho', 'Revisar', 'running', ha(9), ha(0), 'Read: indices.sql', 'wf_revisao'),
         ],
       }),
       sessao('vitrine', {

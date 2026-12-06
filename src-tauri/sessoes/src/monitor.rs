@@ -12,8 +12,9 @@ use crate::jsonl::{read_range, scan_backward, split_lines, JsonlTail};
 use crate::model::{Account, AgentView, SessionStatus, SessionView, Snapshot};
 use crate::paths::{dir_key, last_segment};
 use crate::registry::{pid_alive, read_registry, session_status, LiveRecord};
-use crate::subagents::{resolve_parents, AgentTracker};
+use crate::subagents::{agent_id, resolve_parents, AgentTracker};
 use crate::transcript::{apply_entry, clip, first_line, parse_line, Mode, TranscriptInfo};
+use crate::workflows::WorkflowRun;
 
 /// De quanto em quanto tempo varrer as pastas atrás de históricos novos.
 const INDEX_EVERY_MS: i64 = 3000;
@@ -103,6 +104,9 @@ struct SessionState {
     /// Na ordem em que apareceram (a da pasta), como o Map do servidor em Node.
     agents: Vec<AgentTracker>,
     agent_ids: HashSet<String>,
+    /// Os runs de Workflow, de `subagents/workflows/<run>/`.
+    workflows: Vec<WorkflowRun>,
+    workflow_ids: HashSet<String>,
     agents_at: Option<i64>,
     tail: Option<JsonlTail>,
 }
@@ -118,6 +122,8 @@ impl SessionState {
             mtime_ms: 0,
             agents: Vec::new(),
             agent_ids: HashSet::new(),
+            workflows: Vec::new(),
+            workflow_ids: HashSet::new(),
             agents_at: None,
             tail: None,
         }
@@ -194,6 +200,23 @@ impl SessionState {
             agent.refresh();
         }
         resolve_parents(&mut self.agents, now);
+
+        if let Ok(runs) = fs::read_dir(dir.join("workflows")) {
+            for entry in runs.flatten() {
+                if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                    continue;
+                }
+                let Some(id) = entry.file_name().to_str().map(str::to_string) else {
+                    continue;
+                };
+                if self.workflow_ids.insert(id.clone()) {
+                    self.workflows.push(WorkflowRun::new(id, entry.path()));
+                }
+            }
+        }
+        for run in &mut self.workflows {
+            run.refresh(path);
+        }
     }
 }
 
@@ -218,15 +241,6 @@ fn subagents_dir(transcript: &Path) -> PathBuf {
         name
     };
     transcript.with_file_name(stem).join("subagents")
-}
-
-/// O id de um arquivo de subagente: `agent-<id>.meta.json` ou `agent-<id>.jsonl`.
-fn agent_id(name: &str) -> Option<&str> {
-    let rest = name.strip_prefix("agent-")?;
-    let id = rest
-        .strip_suffix(".meta.json")
-        .or_else(|| rest.strip_suffix(".jsonl"))?;
-    (!id.is_empty()).then_some(id)
 }
 
 /// O instante da primeira linha com horário do histórico.
@@ -466,6 +480,9 @@ fn session_view(
         .filter(|agent| agent.meta.is_some() || agent.updated_at > 0)
         .map(|agent| agent.view(status, now))
         .collect();
+    for run in &state.workflows {
+        agents.extend(run.views(status, now));
+    }
     agents.sort_by_key(|agent| agent.started_at.unwrap_or(0));
 
     SessionView {

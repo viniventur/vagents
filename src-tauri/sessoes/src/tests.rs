@@ -316,6 +316,8 @@ mod historico {
             "Lendo: não é url"
         );
         assert_eq!(tool("Grep", json!({})), "Grep");
+        assert_eq!(tool("StructuredOutput", json!({ "status": "ok" })), "Entregando o resultado");
+        assert_eq!(tool("SubagentHandback", json!({})), "Entregando o resultado");
         assert_eq!(tool("Desconhecida", json!({})), "Desconhecida");
     }
 
@@ -347,20 +349,21 @@ mod subagentes {
             ..meta.clone()
         };
         assert_eq!(
-            agent_status(Some(&finished), SessionStatus::Running, 0, 0),
+            agent_status(Some(&finished), false, SessionStatus::Running, 0, 0),
             AgentStatus::Done
         );
         assert_eq!(
-            agent_status(Some(&meta), SessionStatus::Running, 0, 1_000_000_000),
+            agent_status(Some(&meta), false, SessionStatus::Running, 0, 1_000_000_000),
             AgentStatus::Running
         );
         assert_eq!(
-            agent_status(Some(&meta), SessionStatus::Idle, 0, 1_000_000_000),
+            agent_status(Some(&meta), false, SessionStatus::Idle, 0, 1_000_000_000),
             AgentStatus::Interrupted
         );
         assert_eq!(
             agent_status(
                 Some(&meta),
+                false,
                 SessionStatus::Ended,
                 1_000_000_000 - 5000,
                 1_000_000_000
@@ -370,10 +373,293 @@ mod subagentes {
     }
 
     #[test]
+    fn parado_no_meio_e_interrompido_mesmo_com_a_sessao_trabalhando() {
+        let meta = parse_meta(Some(r#"{"agentType":"general-purpose","spawnDepth":1}"#)).unwrap();
+        for session in [SessionStatus::Running, SessionStatus::Waiting] {
+            assert_eq!(
+                agent_status(Some(&meta), true, session, 0, 1_000_000_000),
+                AgentStatus::Interrupted
+            );
+        }
+        // Mesmo parado depois de escrever, ele não volta: o que vale é a mensagem do corte.
+        assert_eq!(
+            agent_status(Some(&meta), true, SessionStatus::Running, 1000, 1000),
+            AgentStatus::Interrupted
+        );
+        let finished = AgentMeta {
+            finished: true,
+            ..meta
+        };
+        assert_eq!(
+            agent_status(Some(&finished), true, SessionStatus::Running, 0, 0),
+            AgentStatus::Done
+        );
+    }
+
+    #[test]
+    fn le_a_fase_do_workflow_no_meta() {
+        let meta = parse_meta(Some(
+            r#"{"agentType":"workflow-subagent","description":"tarefa 1","workflowPhase":"Implementar","spawnDepth":1,"inWorkflowRun":true}"#,
+        ))
+        .unwrap();
+        assert_eq!(meta.workflow_phase.as_deref(), Some("Implementar"));
+        assert!(!meta.finished);
+    }
+
+    #[test]
     fn meta_pela_metade_ou_vazio_nao_conta() {
         assert_eq!(parse_meta(Some(r#"{"agentType":"Exp"#)), None);
         assert_eq!(parse_meta(Some("")), None);
         assert_eq!(parse_meta(None), None);
+    }
+}
+
+mod corte {
+    use super::*;
+    use crate::transcript::{apply_entry, Mode, TranscriptInfo};
+
+    fn historico(ultima: Value) -> Vec<Json> {
+        [
+            json!({ "type": "user", "isSidechain": true, "message": { "content": "mapeie o código" } }),
+            json!({ "type": "assistant", "isSidechain": true, "message": { "model": "claude-opus-5-5", "content": [{ "type": "thinking", "thinking": "..." }] } }),
+            ultima,
+        ]
+        .into_iter()
+        .map(object)
+        .collect()
+    }
+
+    fn corte() -> Value {
+        json!({ "type": "user", "isSidechain": true, "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user]" }] } })
+    }
+
+    #[test]
+    fn o_historico_que_termina_no_corte_e_de_um_subagente_parado() {
+        for mode in [Mode::Overwrite, Mode::Fill] {
+            let mut info = TranscriptInfo::default();
+            let linhas = historico(corte());
+            let ordem: Vec<&Json> = match mode {
+                Mode::Overwrite => linhas.iter().collect(),
+                Mode::Fill => linhas.iter().rev().collect(),
+            };
+            for e in ordem {
+                apply_entry(&mut info, e, mode, true);
+            }
+            assert_eq!(info.interrupted, Some(true), "{mode:?}");
+            assert_eq!(info.activity.as_deref(), Some("Pensando…"), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn o_corte_pelo_uso_de_ferramenta_tambem_conta() {
+        let mut info = TranscriptInfo::default();
+        let ultima = json!({ "type": "user", "isSidechain": true, "message": { "content": "[Request interrupted by user for tool use]" } });
+        for e in historico(ultima) {
+            apply_entry(&mut info, &e, Mode::Overwrite, true);
+        }
+        assert_eq!(info.interrupted, Some(true));
+    }
+
+    #[test]
+    fn depois_do_corte_uma_resposta_nova_volta_a_valer() {
+        let mut info = TranscriptInfo::default();
+        for e in historico(corte()) {
+            apply_entry(&mut info, &e, Mode::Overwrite, true);
+        }
+        let resposta = object(json!({ "type": "assistant", "isSidechain": true, "message": { "content": [{ "type": "text", "text": "Retomando." }] } }));
+        apply_entry(&mut info, &resposta, Mode::Overwrite, true);
+        assert_eq!(info.interrupted, Some(false));
+        // O resultado de uma ferramenta também é uma linha "user", e não é corte.
+        let resultado = object(json!({ "type": "user", "isSidechain": true, "message": { "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": "ok" }] } }));
+        apply_entry(&mut info, &resultado, Mode::Overwrite, true);
+        assert_eq!(info.interrupted, Some(false));
+    }
+}
+
+mod workflows {
+    use super::*;
+    use crate::model::{AgentStatus, SessionStatus};
+    use crate::workflows::{
+        find_title, title_from_launch, workflow_agent_status, WorkflowRun, WORKFLOW_SILENCE_MS,
+    };
+
+    const LANCADO: &str = "Workflow launched in background. Task ID: w67\nSummary: Uma fase do app: planeja, implementa, testa e mescla cada plano (v4: com a retomada)\nTranscript dir: C:\\x\\subagents\\workflows\\wf_abc-123\nScript file: D:\\app\\workflows\\fase-v4.js\n(Edit this file)";
+
+    #[test]
+    fn o_estado_de_um_agente_de_workflow() {
+        let now = 10 * WORKFLOW_SILENCE_MS;
+        let run = SessionStatus::Running;
+        assert_eq!(workflow_agent_status(true, false, run, 0, now), AgentStatus::Done);
+        assert_eq!(workflow_agent_status(true, true, SessionStatus::Ended, 0, now), AgentStatus::Done);
+        assert_eq!(workflow_agent_status(false, true, run, now, now), AgentStatus::Interrupted);
+        assert_eq!(
+            workflow_agent_status(false, false, SessionStatus::Ended, now, now),
+            AgentStatus::Interrupted
+        );
+        // Com a sessão parada (o Workflow roda em segundo plano), o que vale é ele escrever.
+        for session in [SessionStatus::Idle, SessionStatus::Running] {
+            assert_eq!(
+                workflow_agent_status(false, false, session, now - 60_000, now),
+                AgentStatus::Running
+            );
+            assert_eq!(
+                workflow_agent_status(false, false, session, now - WORKFLOW_SILENCE_MS, now),
+                AgentStatus::Interrupted
+            );
+        }
+    }
+
+    #[test]
+    fn o_titulo_e_o_summary_sem_o_detalhe_ou_o_nome_do_script() {
+        assert_eq!(
+            title_from_launch(LANCADO).as_deref(),
+            Some("Uma fase do app: planeja, implementa, testa e mescla cada plano")
+        );
+        let sem_summary = "Workflow launched in background.\nScript file: D:\\app\\workflows\\fase-v4.js\n";
+        assert_eq!(title_from_launch(sem_summary).as_deref(), Some("fase-v4"));
+        assert_eq!(title_from_launch("Workflow launched in background."), None);
+    }
+
+    #[test]
+    fn acha_o_titulo_do_run_no_historico_da_sessao() {
+        let dir = tempfile::tempdir().unwrap();
+        let historico = dir.path().join("sessao.jsonl");
+        let outro = LANCADO.replace("wf_abc-123", "wf_outro-1").replace("Uma fase", "Outra fase");
+        let linhas: String = [
+            json!({ "type": "user", "message": { "content": "faça a fase" } }),
+            json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t0", "content": outro }] } }),
+            json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": [{ "type": "text", "text": LANCADO }] }] } }),
+        ]
+        .into_iter()
+        .map(line)
+        .collect();
+        fs::write(&historico, linhas).unwrap();
+        assert_eq!(
+            find_title(&historico, "wf_abc-123").as_deref(),
+            Some("Uma fase do app: planeja, implementa, testa e mescla cada plano")
+        );
+        assert_eq!(
+            find_title(&historico, "wf_outro-1").as_deref(),
+            Some("Outra fase do app: planeja, implementa, testa e mescla cada plano")
+        );
+        assert_eq!(find_title(&historico, "wf_nenhum"), None);
+        assert_eq!(find_title(&dir.path().join("nao-existe.jsonl"), "wf_abc-123"), None);
+    }
+
+    fn agente(pasta: &Path, id: &str, fase: &str, descricao: &str, ultima: Value) {
+        fs::write(
+            pasta.join(format!("agent-{id}.meta.json")),
+            json!({ "agentType": "workflow-subagent", "description": descricao, "workflowPhase": fase, "spawnDepth": 1, "inWorkflowRun": true }).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            pasta.join(format!("agent-{id}.jsonl")),
+            [
+                json!({ "type": "user", "isSidechain": true, "message": { "content": descricao } }),
+                ultima,
+            ]
+            .into_iter()
+            .map(line)
+            .collect::<String>(),
+        )
+        .unwrap();
+    }
+
+    fn texto(t: &str) -> Value {
+        json!({ "type": "assistant", "isSidechain": true, "message": { "model": "claude-opus-5-5", "content": [{ "type": "text", "text": t }] } })
+    }
+
+    #[test]
+    fn o_run_vira_um_cartao_com_os_agentes_dele() {
+        let dir = tempfile::tempdir().unwrap();
+        let historico = dir.path().join("sessao.jsonl");
+        fs::write(
+            &historico,
+            line(json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": LANCADO }] } })),
+        )
+        .unwrap();
+        let pasta = dir.path().join("sessao").join("subagents").join("workflows").join("wf_abc-123");
+        fs::create_dir_all(&pasta).unwrap();
+        agente(&pasta, "a1", "Planejar", "planejar 1", texto("Plano pronto."));
+        agente(&pasta, "a2", "Implementar", "tarefa 1", texto("Rodando os testes"));
+        agente(
+            &pasta,
+            "a3",
+            "Implementar",
+            "tarefa velha",
+            json!({ "type": "user", "isSidechain": true, "message": { "content": [{ "type": "text", "text": "[Request interrupted by user]" }] } }),
+        );
+        fs::write(
+            pasta.join("journal.jsonl"),
+            [
+                json!({ "type": "launched" }),
+                json!({ "type": "started", "key": "k1", "agentId": "a1", "label": "planejar 1", "phase": "Planejar" }),
+                json!({ "type": "result", "key": "k1", "agentId": "a1", "result": { "status": "pronto" } }),
+                json!({ "type": "started", "key": "k3", "agentId": "a3", "label": "tarefa velha", "phase": "Implementar" }),
+                json!({ "type": "started", "key": "k2", "agentId": "a2", "label": "tarefa 1", "phase": "Implementar" }),
+            ]
+            .into_iter()
+            .map(line)
+            .collect::<String>(),
+        )
+        .unwrap();
+
+        let mut run = WorkflowRun::new("wf_abc-123".into(), pasta.clone());
+        run.refresh(&historico);
+        let now = crate::clock::now_ms();
+        let views = run.views(SessionStatus::Idle, now);
+        let get = |id: &str| views.iter().find(|v| v.id == id).unwrap_or_else(|| panic!("sem {id}"));
+
+        let cartao = get("wf_abc-123");
+        assert_eq!(views[0].id, "wf_abc-123", "o cartão do run vem primeiro");
+        assert_eq!(cartao.parent_id, None);
+        assert_eq!(cartao.agent_type, "workflow");
+        assert_eq!(cartao.description, "Uma fase do app: planeja, implementa, testa e mescla cada plano");
+        assert_eq!(cartao.status, AgentStatus::Running);
+        assert_eq!(cartao.activity.as_deref(), Some("Implementar: tarefa 1"));
+        assert_eq!(cartao.depth, 1);
+
+        for id in ["a1", "a2", "a3"] {
+            assert_eq!(get(id).parent_id.as_deref(), Some("wf_abc-123"), "{id}");
+            assert_eq!(get(id).depth, 2, "{id}");
+        }
+        assert_eq!(get("a1").status, AgentStatus::Done);
+        assert_eq!(get("a1").agent_type, "Planejar");
+        assert_eq!(get("a2").status, AgentStatus::Running);
+        assert_eq!(get("a2").agent_type, "Implementar");
+        assert_eq!(get("a3").status, AgentStatus::Interrupted);
+
+        // Bem depois, sem ninguém escrevendo: o a2 parou sem terminar, e o run também.
+        let depois = run.views(SessionStatus::Idle, now + 2 * WORKFLOW_SILENCE_MS);
+        assert_eq!(depois[0].status, AgentStatus::Interrupted);
+        assert_eq!(depois[0].activity.as_deref(), Some("3 agentes"));
+
+        // O a2 e o a3 terminam (o resultado no journal): o run inteiro terminou.
+        append(
+            &pasta.join("journal.jsonl"),
+            [
+                json!({ "type": "result", "key": "k2", "agentId": "a2", "result": {} }),
+                json!({ "type": "result", "key": "k3", "agentId": "a3", "result": {} }),
+            ]
+            .into_iter()
+            .map(line)
+            .collect::<String>()
+            .as_bytes(),
+        );
+        run.refresh(&historico);
+        let fim = run.views(SessionStatus::Idle, now + 2 * WORKFLOW_SILENCE_MS);
+        assert!(fim.iter().all(|v| v.status == AgentStatus::Done));
+    }
+
+    #[test]
+    fn run_sem_agente_ainda_nao_aparece() {
+        let dir = tempfile::tempdir().unwrap();
+        let pasta = dir.path().join("wf_vazio");
+        fs::create_dir_all(&pasta).unwrap();
+        fs::write(pasta.join("journal.jsonl"), line(json!({ "type": "launched" }))).unwrap();
+        let mut run = WorkflowRun::new("wf_vazio".into(), pasta);
+        run.refresh(&dir.path().join("sessao.jsonl"));
+        assert!(run.views(SessionStatus::Idle, crate::clock::now_ms()).is_empty());
     }
 }
 
@@ -599,6 +885,30 @@ mod monitor {
             line(json!({ "type": "assistant", "isSidechain": true, "message": { "content": [{ "type": "text", "text": "rodando" }] } })),
         )
         .unwrap();
+        // Um Workflow: a pasta do run, com o journal e um agente que já terminou.
+        let run = sub.join("workflows").join("wf_t-1");
+        fs::create_dir_all(&run).unwrap();
+        fs::write(
+            run.join("journal.jsonl"),
+            [
+                json!({ "type": "started", "key": "k", "agentId": "w1", "label": "revisar", "phase": "Revisar" }),
+                json!({ "type": "result", "key": "k", "agentId": "w1", "result": {} }),
+            ]
+            .into_iter()
+            .map(line)
+            .collect::<String>(),
+        )
+        .unwrap();
+        fs::write(
+            run.join("agent-w1.meta.json"),
+            json!({ "agentType": "workflow-subagent", "description": "revisar", "workflowPhase": "Revisar", "spawnDepth": 1 }).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            run.join("agent-w1.jsonl"),
+            line(json!({ "type": "assistant", "isSidechain": true, "message": { "content": [{ "type": "text", "text": "Nada a corrigir." }] } })),
+        )
+        .unwrap();
 
         fs::write(
             project.join("antiga.jsonl"),
@@ -665,6 +975,12 @@ mod monitor {
         assert_eq!(agent("a2").parent_id, None);
         assert_eq!(agent("a3").parent_id.as_deref(), Some("a2"));
         assert_eq!(agent("a3").depth, 2);
+        assert_eq!(agent("wf_t-1").agent_type, "workflow");
+        assert_eq!(agent("wf_t-1").description, "Workflow");
+        assert_eq!(agent("wf_t-1").parent_id, None);
+        assert_eq!(agent("w1").parent_id.as_deref(), Some("wf_t-1"));
+        assert_eq!(agent("w1").agent_type, "Revisar");
+        assert_eq!(agent("w1").status, crate::model::AgentStatus::Done);
 
         let antiga = &snap.sessions[1];
         assert_eq!(antiga.pid, None);
