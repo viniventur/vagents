@@ -6,7 +6,7 @@
 
 **As sessões do Claude Code que estão abertas, numa tela só.**
 
-O que cada sessão está fazendo, a árvore dos subagentes dela<br>
+O que cada sessão está fazendo, quanto falta do plano, a árvore dos subagentes<br>
 e quem está esperando por você, ao vivo, sem caçar terminal.
 
 <br>
@@ -45,7 +45,9 @@ e quem está esperando por você, ao vivo, sem caçar terminal.
 vAgents is a Windows desktop app that shows every Claude Code session open on your machine, live, on
 one screen. Each session is a card with its topic, your last request and its state (running, waiting
 for you, waiting on a background shell, idle or ended), plus the tree from the main agent down to its subagents (and the ones they
-spawn), with each agent's current step. When a session starts waiting for you, a small popup slides in
+spawn), with each agent's current step. When Claude splits the work into tasks, the card also shows the
+plan: the current stage, how many tasks are done, a bar with one cell per task and what's being done
+now, or every stage with its tasks and times. When a session starts waiting for you, a small popup slides in
 from the corner, with a short chime, without stealing focus. Switch between the map and a tree list
 (collapse or expand each item, or everything at once). Group sessions on the fly (drag a card into a
 group, or set a rule per folder), place the cards wherever you like on the map (one click puts them
@@ -76,7 +78,7 @@ e quem precisa de você agora.
 
 - **Sistema:** Windows 10 ou 11, de 64 bits. O WebView2 já vem no Windows 11; no 10, o instalador o
   baixa se faltar.
-- **Claude Code:** 2.1 ou mais novo (testado no 2.1.319). O vAgents só lê os arquivos que ele grava;
+- **Claude Code:** 2.1 ou mais novo (testado no 2.1.341). O vAgents só lê os arquivos que ele grava;
   veja [De onde vêm os dados](#de-onde-vêm-os-dados).
 - **Atualizar:** quando sai uma versão nova, a barra de cima avisa. Baixe e rode o instalador novo: os
   grupos, os nomes e as preferências ficam.
@@ -147,6 +149,8 @@ tarefas dela, quanto cada uma levou e de que horas a que horas foi cada etapa. A
 Nos Ajustes, **Mostrar o plano** liga e desliga tudo isso, e **No mapa** escolhe como o card o mostra:
 **resumido**, com a barra, ou **completo**, com cada etapa, as tarefas e os horários dentro do card, como
 no painel (a árvore dos subagentes começa logo embaixo).
+
+![Uma sessão rodando com o plano completo no card: 2 de 6 tarefas feitas, a Etapa 1 (Preparar) concluída em 8 minutos, a Etapa 2 (Migrar) em andamento desde 18:46 e a Etapa 3 (Conferir) por fazer; embaixo, a árvore dos subagentes, com um Workflow de três revisões](docs/plano.webp)
 
 Para ligar: nos modelos novos, o Claude Code vem com essas ferramentas desligadas. Acrescente ao
 `settings.json` de cada conta (`~/.claude/settings.json`; numa segunda conta, o da pasta dela):
@@ -438,7 +442,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.5.0 src-tauri/target/release/bundle/nsis/vAgents_0.5.0_x64-setup.exe --title "vAgents 0.5.0" --notes-file docs/release-0.5.0.md
+gh release create v0.5.1 src-tauri/target/release/bundle/nsis/vAgents_0.5.1_x64-setup.exe --title "vAgents 0.5.1" --notes-file docs/release-0.5.1.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.
@@ -486,7 +490,8 @@ src/
 
 O código é [MIT](LICENSE). O símbolo (o V de agentes) e a identidade visual são da marca
 [Vinícius Ventura](https://viniciusventura.com.br) e não entram na licença: num fork, troque o ícone
-(`src-tauri/icons/fonte.svg`, que o `pnpm tauri icon` transforma no resto), o símbolo (`src/Marca.tsx`)
+(`src-tauri/icons/fonte.svg`, que o `pnpm tauri icon` transforma no resto e o `pnpm icone`, depois
+dele, no `icon.ico` com todos os tamanhos do Windows), o símbolo (`src/Marca.tsx`)
 e o crédito (`src/Credito.tsx`).
 
 A fonte é a [Source Serif 4](https://github.com/adobe-fonts/source-serif) (SIL Open Font License), os

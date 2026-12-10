@@ -1,5 +1,14 @@
 # Mudanças
 
+## 0.5.1 - 2026-12-10
+
+- **O ícone nítido:** com os ícones grandes da área de trabalho, ou com a tela em 125%, 150% ou 200%, o
+  Windows não achava o tamanho certo no ícone do app e ampliava um menor, que ficava borrado. Agora o
+  ícone tem um desenho para cada tamanho, de 16 a 256 px, e sai nítido na área de trabalho, na barra de
+  tarefas e no Explorador. Se, depois de instalar, o atalho continuar com o ícone antigo, é o cache de
+  ícones do Windows: `ie4uinit.exe -show` o renova.
+- **O plano no README:** uma imagem do plano completo no card, com as etapas, as tarefas e os horários.
+
 ## 0.5.0 - 2026-12-10
 
 - **O plano de cada sessão:** quando o Claude divide o trabalho em tarefas (o TaskCreate do Claude
