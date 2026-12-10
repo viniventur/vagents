@@ -3,6 +3,9 @@
 //! ```text
 //! cargo test --manifest-path src-tauri/sessoes/Cargo.toml --test dados_reais -- --ignored --nocapture
 //! ```
+//!
+//! Com `VAGENTS_RETRATO=<arquivo.json>`, grava também o retrato inteiro nesse arquivo, no formato que a
+//! tela recebe.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -32,6 +35,11 @@ fn retrato_das_sessoes_reais() {
         started.elapsed(),
         snapshot.sessions.len()
     );
+    if let Some(destino) = std::env::var_os("VAGENTS_RETRATO") {
+        let json = serde_json::to_string_pretty(&snapshot).unwrap();
+        std::fs::write(&destino, json).expect("não deu para gravar o retrato");
+        println!("retrato gravado em {}", PathBuf::from(destino).display());
+    }
     for session in &snapshot.sessions {
         let status = serde_json::to_value(session.status).unwrap();
         println!(
@@ -41,6 +49,21 @@ fn retrato_das_sessoes_reais() {
             session.agents.len(),
             session.title
         );
+        if let Some(plan) = &session.plan {
+            for stage in &plan.stages {
+                let feitas = stage
+                    .tasks
+                    .iter()
+                    .filter(|t| serde_json::to_value(t.status).unwrap() == "done")
+                    .count();
+                println!(
+                    "          etapa {:?} {:?}: {feitas}/{} feitas",
+                    stage.number,
+                    stage.name.as_deref().unwrap_or("-"),
+                    stage.tasks.len()
+                );
+            }
+        }
     }
 
     let started = Instant::now();

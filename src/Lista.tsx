@@ -1,9 +1,11 @@
 import { CaretDown, CaretRight, DotsSixVertical } from '@phosphor-icons/react'
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { PlanView } from '../shared/model.ts'
 import { NowContext } from './hooks.ts'
 import { laneNodeId, mainNodeId, type Counts } from './layout.ts'
 import { estaAberto, linhasDaSecao, type Dobras, type Linha, type Lista, type SecaoDaLista } from './lib/lista.ts'
-import { BotaoDeCor, CabecalhoDoGrupo, Selo, TextoEditavel, agoraDaSessao, cls, idadeDaSessao, useAcoes } from './nodes.tsx'
+import { dicaDoPlano, resumirPlano } from './lib/plano.ts'
+import { BarraDoPlano, BotaoDeCor, CabecalhoDoGrupo, Selo, TextoEditavel, agoraDaSessao, cls, idadeDaSessao, useAcoes } from './nodes.tsx'
 import { AGENT_STATUS, duration, modelLabel, plural, relTime } from './text.ts'
 
 /** Sessões para mostrar na lista (rolar até elas e piscar); `vez` muda a cada pedido, até para as mesmas. */
@@ -20,6 +22,8 @@ interface Props {
   alvo: string | null
   editandoGrupo: string | null
   destaque: Destaque | null
+  /** O plano das sessões está ligado nos Ajustes (a coluna Progresso). */
+  mostrarPlano: boolean
   /** O painel de detalhes está aberto (a lista abre espaço para ele, se couber). */
   comPainel: boolean
   aoAlternar: (id: string) => void
@@ -48,6 +52,8 @@ export function VistaEmLista(props: Props) {
   // Uma linha só entra no Tab (a última com foco, ou a primeira); as setas andam entre elas.
   const comTab = focado !== null && ids.includes(focado) ? focado : (ids[0] ?? null)
   const grupos = lista.secoes.filter((s) => s.grupo).length
+  // A coluna do plano só aparece quando alguma sessão à mostra tem um (e o plano está ligado nos Ajustes).
+  const comPlano = props.mostrarPlano && lista.sessoes.some((s) => s.plan)
 
   // Rola até as sessões pedidas (pelo contador, pelo chip, pelo aviso) e as faz piscar.
   useEffect(() => {
@@ -107,11 +113,12 @@ export function VistaEmLista(props: Props) {
 
   return (
     <div className={cls('lista-area', props.comPainel && 'com-painel')}>
-      <div ref={raiz} className="lista" role="tree" aria-label="Sessões e agentes" onKeyDown={aoTeclar}>
+      <div ref={raiz} className={cls('lista', comPlano && 'com-plano')} role="tree" aria-label="Sessões e agentes" onKeyDown={aoTeclar}>
         <div className="lista-colunas" aria-hidden>
           <span>Sessão</span>
           <span className="col-projeto">Projeto</span>
           <span>Estado</span>
+          {comPlano && <span className="col-progresso">Progresso</span>}
           <span className="col-agora">Agora</span>
           <span className="text-right">Tempo</span>
         </div>
@@ -123,6 +130,7 @@ export function VistaEmLista(props: Props) {
             linhas={linhas}
             temGrupos={lista.temGrupos}
             multiConfig={lista.multiConfig}
+            comPlano={comPlano}
             primeira={indice === 0}
             ultimaDosGrupos={indice === grupos - 1}
             comTab={comTab}
@@ -141,6 +149,7 @@ function Secao({
   linhas,
   temGrupos,
   multiConfig,
+  comPlano,
   primeira,
   ultimaDosGrupos,
   comTab,
@@ -152,6 +161,7 @@ function Secao({
   linhas: Linha[]
   temGrupos: boolean
   multiConfig: boolean
+  comPlano: boolean
   primeira: boolean
   ultimaDosGrupos: boolean
   comTab: string | null
@@ -188,6 +198,7 @@ function Secao({
             const comum = {
               focavel: comTab === linha.id,
               nivelAria: nivelBase + linha.nivel,
+              comPlano,
               aoFocar,
               aoAlternar: props.aoAlternar,
             }
@@ -212,6 +223,8 @@ function Secao({
 interface Comum {
   focavel: boolean
   nivelAria: number
+  /** Há a coluna do plano (alguma sessão à mostra tem um). */
+  comPlano: boolean
   aoFocar: (id: string) => void
   aoAlternar: (id: string) => void
 }
@@ -265,6 +278,7 @@ function LinhaDaSessao({
   multiConfig,
   focavel,
   nivelAria,
+  comPlano,
   aoFocar,
   aoAlternar,
   aoClicar,
@@ -339,6 +353,7 @@ function LinhaDaSessao({
       <div className="linha-estado">
         <Selo status={s.status} />
       </div>
+      {comPlano && <div className="linha-progresso">{s.plan && <ProgressoDaSessao chave={s.key} plano={s.plan} />}</div>}
       <div className={cls('linha-agora', s.status === 'waiting' && 'is-forte')} title={agora}>
         <span className="linha-agora-texto">{agora}</span>
         {s.model && <span className="linha-modelo">{modelLabel(s.model)}</span>}
@@ -348,11 +363,36 @@ function LinhaDaSessao({
   )
 }
 
+/** A barra do plano na linha da sessão, com "3/7": o clique abre o painel no plano. */
+function ProgressoDaSessao({ chave, plano }: { chave: string; plano: PlanView }) {
+  const acoes = useAcoes()
+  const r = resumirPlano(plano)
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className="linha-plano"
+      aria-label={`Plano: ${r.feitas} de ${r.total} tarefas concluídas. Abrir o plano`}
+      title={`${dicaDoPlano(r)}\nClique para ver o plano`}
+      onClick={(e) => {
+        e.stopPropagation()
+        acoes.verPlano(chave)
+      }}
+    >
+      <BarraDoPlano resumo={r} />
+      <span className="linha-plano-conta">
+        {r.feitas}/{r.total}
+      </span>
+    </button>
+  )
+}
+
 function LinhaDoAgente({
   linha,
   selecionada,
   focavel,
   nivelAria,
+  comPlano,
   aoFocar,
   aoAlternar,
   aoClicar,
@@ -394,6 +434,7 @@ function LinhaDoAgente({
           {AGENT_STATUS[a.status]}
         </span>
       </div>
+      {comPlano && <div className="linha-progresso" />}
       <div className="linha-agora" title={rodando ? a.activity : undefined}>
         <span className="linha-agora-texto">{agora}</span>
       </div>

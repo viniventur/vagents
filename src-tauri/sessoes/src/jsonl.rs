@@ -55,6 +55,12 @@ impl JsonlTail {
         }
     }
 
+    /// Até onde já leu. As linhas antes daqui já foram entregues (ou eram de antes do começo); o
+    /// pedaço da linha ainda incompleta conta, e ela sai inteira numa leitura seguinte.
+    pub(crate) fn offset(&self) -> u64 {
+        self.offset
+    }
+
     pub(crate) fn read_new(&mut self) -> Vec<String> {
         let Ok(meta) = fs::metadata(&self.path) else {
             return Vec::new();

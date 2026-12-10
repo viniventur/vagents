@@ -97,7 +97,7 @@ const ALTURA_MAXIMA = 16_000
  * O Ctrl+P (e o "Imprimir" do sistema) também imprime o documento, de todas as sessões.
  * Num navegador comum (pnpm dev), os arquivos vão para os downloads e o PDF abre a impressão.
  */
-export function useSaida(fonte: { retrato: Snapshot | null; org: Organizacao; endedWindowMs: number }): {
+export function useSaida(fonte: { retrato: Snapshot | null; org: Organizacao; endedWindowMs: number; comPlano: boolean }): {
   executar: (pedido: PedidoDeSaida) => void
   elementos: ReactNode
 } {
@@ -110,8 +110,8 @@ export function useSaida(fonte: { retrato: Snapshot | null; org: Organizacao; en
   const [recado, setRecado] = useState<Recado | null>(null)
 
   const montar = useCallback((sessao: string | null) => {
-    const { retrato, org, endedWindowMs } = fonteRef.current
-    return retrato ? montarDocumento(retrato, org, { endedWindowMs, sessao }) : null
+    const { retrato, org, endedWindowMs, comPlano } = fonteRef.current
+    return retrato ? montarDocumento(retrato, org, { endedWindowMs, sessao, plano: comPlano }) : null
   }, [])
 
   /** Põe o documento na página já, antes de imprimir ou medir. */

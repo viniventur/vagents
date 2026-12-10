@@ -1,5 +1,5 @@
 import { CopySimple, DotsThree, PencilSimple, X } from '@phosphor-icons/react'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentView, SessionView } from '../shared/model.ts'
 import { NowContext } from './hooks.ts'
 import { countAgents, type Selection } from './layout.ts'
@@ -7,6 +7,7 @@ import { copiarTexto } from './lib/copiar.ts'
 import { corDaSessao, grupoDaSessao, nomeDaSessao, regraDaPasta, type Organizacao } from './lib/organizacao.ts'
 import { Menu, type LugarDoMenu } from './Menu.tsx'
 import { BotaoDeCor, Selo, TextoEditavel, type Acoes } from './nodes.tsx'
+import { PlanoDoPainel } from './Plano.tsx'
 import { itensDeSaida, type PedidoDeSaida } from './Saida.tsx'
 import { AGENT_STATUS, DEPOIS_DO_SHELL, ESPERANDO_SHELL, clock, duration, modelLabel, plural, relTime, resumeCommand, waitingReason } from './text.ts'
 
@@ -26,6 +27,11 @@ export interface AcoesDoPainel {
 
 interface Props {
   selecao: Selection
+  /** O plano das sessões está ligado nos Ajustes. */
+  mostrarPlano: boolean
+  /** A sessão cuja barra do plano você clicou: o painel rola até o plano dela e avisa (aoMostrarPlano). */
+  planoPedido: string | null
+  aoMostrarPlano: () => void
   org: Organizacao
   acoes: AcoesDoPainel
   aoFechar: () => void
@@ -33,7 +39,7 @@ interface Props {
 }
 
 /** O painel lateral com tudo de uma sessão ou de um subagente. */
-export function Details({ selecao, org, acoes, aoFechar, aoEscolherSessao }: Props) {
+export function Details({ selecao, mostrarPlano, planoPedido, aoMostrarPlano, org, acoes, aoFechar, aoEscolherSessao }: Props) {
   return (
     <aside className="detalhes" aria-label="Detalhes">
       <div className="detalhes-acoes">
@@ -45,7 +51,14 @@ export function Details({ selecao, org, acoes, aoFechar, aoEscolherSessao }: Pro
       {selecao.agent ? (
         <DetalhesDoAgente agente={selecao.agent} sessao={selecao.session} org={org} aoEscolherSessao={aoEscolherSessao} />
       ) : (
-        <DetalhesDaSessao sessao={selecao.session} org={org} acoes={acoes} />
+        <DetalhesDaSessao
+          sessao={selecao.session}
+          org={org}
+          acoes={acoes}
+          mostrarPlano={mostrarPlano}
+          planoPedido={planoPedido === selecao.session.key}
+          aoMostrarPlano={aoMostrarPlano}
+        />
       )}
     </aside>
   )
@@ -86,9 +99,36 @@ function MaisDaSessao({ chave, acoes }: { chave: string; acoes: AcoesDoPainel })
   )
 }
 
-function DetalhesDaSessao({ sessao: s, org, acoes }: { sessao: SessionView; org: Organizacao; acoes: AcoesDoPainel }) {
+function DetalhesDaSessao({
+  sessao: s,
+  org,
+  acoes,
+  mostrarPlano,
+  planoPedido,
+  aoMostrarPlano,
+}: {
+  sessao: SessionView
+  org: Organizacao
+  acoes: AcoesDoPainel
+  mostrarPlano: boolean
+  planoPedido: boolean
+  aoMostrarPlano: () => void
+}) {
   const now = useContext(NowContext)
   const [editando, setEditando] = useState(false)
+  const plano = useRef<HTMLElement>(null)
+  // Você clicou na barra do plano: rola até ele e o acende (de novo, a cada clique).
+  useEffect(() => {
+    if (!planoPedido) return
+    const el = plano.current
+    if (el) {
+      el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      el.classList.remove('is-destaque')
+      void el.offsetWidth
+      el.classList.add('is-destaque')
+    }
+    aoMostrarPlano()
+  }, [planoPedido, aoMostrarPlano])
   const contagem = countAgents(s.agents)
   const desde = s.statusSince ?? (s.status === 'ended' ? s.updatedAt : undefined)
   const nome = nomeDaSessao(org, s)
@@ -185,6 +225,7 @@ function DetalhesDaSessao({ sessao: s, org, acoes }: { sessao: SessionView; org:
       <Secao titulo="Seu último pedido">
         {s.lastPrompt ? <p className="detalhes-texto">{s.lastPrompt}</p> : <p className="text-neutro-600">Nenhum registrado.</p>}
       </Secao>
+      {mostrarPlano && s.plan && <PlanoDoPainel ref={plano} sessao={s} plano={s.plan} />}
       <Secao titulo={s.status === 'running' || s.status === 'waiting' ? 'Agora' : 'Último passo'}>
         <p className="detalhes-texto">{s.activity ?? '—'}</p>
         {s.activityAt && <p className="text-[12.5px] text-neutro-600">{relTime(s.activityAt, now)}</p>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentView, SessionView, Snapshot } from '../shared/model.ts'
+import type { AgentView, PlanView, SessionView, Snapshot } from '../shared/model.ts'
 import {
   arvoreCompleta,
   codigoMd,
@@ -40,6 +40,22 @@ const sessao = (key: string, status: SessionView['status'], agents: AgentView[] 
 })
 
 const retrato = (sessions: SessionView[]): Snapshot => ({ generatedAt: AGORA, configDirs: ['C:\\u\\.claude'], retentionMs: 0, sessions })
+
+/** Duas etapas: a 1 feita (2 min), a 2 com uma tarefa em andamento há 5 min e outra por fazer. */
+const PLANO: PlanView = {
+  updatedAt: AGORA - 60_000,
+  stages: [
+    { number: 1, name: 'Entender', tasks: [{ id: '1', title: 'Ler o *código*', status: 'done', startedAt: AGORA - 600_000, finishedAt: AGORA - 480_000 }] },
+    {
+      number: 2,
+      name: 'Implementar',
+      tasks: [
+        { id: '2', title: 'Integrar', status: 'running', activeForm: 'Integrando', createdAt: AGORA - 700_000, startedAt: AGORA - 300_000 },
+        { id: '3', title: 'Migrar', status: 'pending' },
+      ],
+    },
+  ],
+}
 const janela = { endedWindowMs: 3_600_000 }
 
 describe('o documento', () => {
@@ -121,6 +137,25 @@ describe('o Markdown', () => {
     expect(md).toContain('**Último passo:** Testes rodando.')
   })
 
+  it('traz o plano: o resumo e cada etapa com as tarefas marcadas', () => {
+    const md = paraMarkdown(montarDocumento(retrato([sessao('a', 'running', [], { plan: PLANO })]), VAZIA, janela)!)
+    expect(md).toContain('**Plano:** 1 de 3 tarefas concluídas · Etapa 2 · Implementar · Integrando\n')
+    expect(md).toMatch(/- \*\*Etapa 1 · Entender\*\* \(1 de 1, \d\d:\d\d → \d\d:\d\d · 2 min 00 s\)\n {2}- \[x\] Ler o \\\*código\\\* · 2 min 00 s\n/)
+    expect(md).toMatch(/- \*\*Etapa 2 · Implementar\*\* \(0 de 2, desde \d\d:\d\d\)\n/)
+    expect(md).toContain('  - [ ] Integrar · _em andamento_ · 5 min 00 s\n  - [ ] Migrar\n')
+    // Sem plano, nada dele.
+    expect(paraMarkdown(montarDocumento(retrato([sessao('b', 'running')]), VAZIA, janela)!)).not.toContain('Plano')
+  })
+
+  it('com o plano desligado nos Ajustes, o Markdown sai sem ele, e o JSON continua com os dados', () => {
+    const doc = montarDocumento(retrato([sessao('a', 'running', [], { plan: PLANO })]), VAZIA, { ...janela, plano: false })!
+    expect(doc.comPlano).toBe(false)
+    const md = paraMarkdown(doc)
+    expect(md).not.toContain('Plano')
+    expect(md).not.toContain('Etapa 1')
+    expect(JSON.parse(paraJson(doc, '0.5.0')).sessoes[0].plan.stages).toHaveLength(2)
+  })
+
   it('sem sessões, diz que não há nenhuma', () => {
     const md = paraMarkdown(montarDocumento(retrato([]), VAZIA, janela)!)
     expect(md).toContain('_Nenhuma sessão à mostra._')
@@ -144,6 +179,26 @@ describe('o JSON', () => {
     expect(primeira.startedAt).toBe(new Date(AGORA - 600_000).toISOString())
     expect(primeira.agents[0].updatedAt).toBe(new Date(AGORA).toISOString())
     expect(primeira.comandoParaRetomar).toContain('--resume id-a')
+    expect(primeira.plan).toBeUndefined()
+  })
+
+  it('traz o plano com os horários em ISO', () => {
+    const dados = JSON.parse(paraJson(montarDocumento(retrato([sessao('a', 'running', [], { plan: PLANO })]), VAZIA, janela)!, '0.5.0'))
+    const plano = dados.sessoes[0].plan
+    expect(plano.updatedAt).toBe(new Date(AGORA - 60_000).toISOString())
+    expect(plano.stages.map((e: { number: number; name: string }) => [e.number, e.name])).toEqual([
+      [1, 'Entender'],
+      [2, 'Implementar'],
+    ])
+    expect(plano.stages[0].tasks[0]).toEqual({
+      id: '1',
+      title: 'Ler o *código*',
+      status: 'done',
+      startedAt: new Date(AGORA - 600_000).toISOString(),
+      finishedAt: new Date(AGORA - 480_000).toISOString(),
+    })
+    expect(plano.stages[1].tasks[0].createdAt).toBe(new Date(AGORA - 700_000).toISOString())
+    expect(plano.stages[1].tasks[1]).toEqual({ id: '3', title: 'Migrar', status: 'pending' })
   })
 })
 

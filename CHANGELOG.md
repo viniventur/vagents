@@ -1,5 +1,26 @@
 # Mudanças
 
+## 0.5.0 - 2026-12-10
+
+- **O plano de cada sessão:** quando o Claude divide o trabalho em tarefas (o TaskCreate do Claude
+  Code), o card mostra o plano embaixo do cabeçalho: a etapa em que a sessão está, quantas tarefas já
+  foram feitas, uma barra com um quadradinho por tarefa, separada por etapa, e o que ela está fazendo
+  agora. Parada ou encerrada, a sessão diz quantas tarefas ficaram por fazer. O clique na barra abre o
+  painel já no plano, com cada etapa, as tarefas e os horários (quanto cada tarefa levou, de que horas a
+  que horas foi cada etapa). A lista ganha a coluna **Progresso**, e o plano vai junto no "Salvar como"
+  (no Markdown, com as tarefas marcadas) e na impressão.
+- **O plano nos Ajustes:** "Mostrar o plano" liga e desliga tudo isso (desligado, ele sai do card, do
+  painel, da lista e dos documentos do "Salvar como"; o JSON continua com os dados). E, no mapa, o card
+  mostra o plano **resumido**, com a barra, ou **completo**: cada etapa com as tarefas e os horários,
+  como no painel, e a árvore dos subagentes logo embaixo. Vem ligado e resumido.
+- **As etapas** vêm de um pedido no `CLAUDE.md`: o título da tarefa começa com "Etapa N · " e o nome da
+  etapa vai em `metadata.etapa`. Sem ele, as tarefas aparecem numa etapa só.
+- **Para ligar:** nos modelos novos, as ferramentas de tarefas do Claude Code vêm desligadas; o
+  `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` no `env` do `settings.json` as liga. O README mostra os dois passos.
+- **O passo atual** diz "Tarefa nova: …" e "Atualizando a lista de tarefas", no lugar dos nomes
+  internos das ferramentas (TaskCreate, TaskUpdate).
+- **Os Ajustes por cima do painel:** com o painel de uma sessão aberto, os Ajustes abriam embaixo dele.
+
 ## 0.4.0 - 2026-12-06
 
 - **O subagente parado não fica mais "rodando":** um subagente parado no meio (pelo Esc, ou pelo

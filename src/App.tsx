@@ -40,6 +40,7 @@ import {
   usePreferencias,
   useRetrato,
   useStoredChoice,
+  useStoredFlag,
   useStoredNumber,
   useTemaAplicado,
   useTicker,
@@ -60,6 +61,7 @@ import { api, type Preferencias, type Tema, type TipoDeAviso } from './lib/api.t
 import { copiarTexto } from './lib/copiar.ts'
 import { TUDO_ABERTO, TUDO_FECHADO, abrirDobras, acaoDoTudo, alternarDobra, montarLista, type Lista } from './lib/lista.ts'
 import { escalaDaPinca, zoomNoPonto } from './lib/pinca.ts'
+import { FORMAS_DO_PLANO, type FormaDoPlano, type ModoDoPlano } from './lib/plano.ts'
 import { MAIOR_ARQUIVO, PROPRIO, TOQUES, arquivoParaWav } from './lib/toque.ts'
 import {
   alternarRecolhido,
@@ -115,6 +117,11 @@ const TEMAS: { tema: Tema; rotulo: string; icone: ReactNode }[] = [
   { tema: 'escuro', rotulo: 'Escuro', icone: <Moon /> },
   { tema: 'sistema', rotulo: 'Como o Windows', icone: <Desktop /> },
 ]
+/** Como o card do mapa mostra o plano, nos Ajustes. */
+const FORMAS_NO_MAPA: { forma: FormaDoPlano; rotulo: string; dica: string }[] = [
+  { forma: 'resumido', rotulo: 'Resumido', dica: 'A etapa de agora, a barra das tarefas e o que está em andamento' },
+  { forma: 'completo', rotulo: 'Completo', dica: 'Todas as etapas e as tarefas, com os horários, como no painel' },
+]
 
 export function App() {
   return (
@@ -163,7 +170,13 @@ function Tela() {
   const [dobras, mudarDobras] = useDobrasDaLista()
   const [expandidos, setExpandidos] = useState<ReadonlySet<string>>(() => new Set())
   const [janelaEncerradas, setJanelaEncerradas] = useStoredNumber('vagents:encerradas', 3 * HORA)
+  // O plano das sessões (nos Ajustes): ligado por padrão e, no mapa, resumido ou completo.
+  const [mostrarPlano, setMostrarPlano] = useStoredFlag('vagents:plano', true)
+  const [formaDoPlano, setFormaDoPlano] = useStoredChoice<FormaDoPlano>('vagents:plano-forma', FORMAS_DO_PLANO, 'resumido')
+  const modoDoPlano: ModoDoPlano = mostrarPlano ? formaDoPlano : 'oculto'
   const [selecionado, setSelecionado] = useState<string | null>(null)
+  /** A sessão cuja barra do plano você clicou: o painel rola até o plano, acende e limpa o pedido. */
+  const [planoPedido, setPlanoPedido] = useState<string | null>(null)
   const [editandoGrupo, setEditandoGrupo] = useState<string | null>(null)
   const [arrastando, setArrastando] = useState<Arrastando | null>(null)
   const [alvo, setAlvo] = useState<string | null>(null)
@@ -179,6 +192,8 @@ function Tela() {
   const inicioDoMovimento = useRef<Viewport | null>(null)
   const fantasma = useRef<HTMLDivElement>(null)
   const ultimoArraste = useRef(0)
+  /** O clique que vai abrir o painel (clicarParaSelecionar), enquanto espera para ver se vem o duplo clique. */
+  const selecaoPendente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const rf = useReactFlow()
 
   const noMapa = vista === 'mapa'
@@ -191,9 +206,10 @@ function Tela() {
             selectedId: selecionado,
             organizacao: org,
             editandoGrupo,
+            plano: modoDoPlano,
           })
         : null,
-    [retrato, noMapa, expandidos, janelaEncerradas, selecionado, org, editandoGrupo],
+    [retrato, noMapa, expandidos, janelaEncerradas, selecionado, org, editandoGrupo, modoDoPlano],
   )
   // Durante o arraste, só o grupo sob o ponteiro acende e só o card arrastado muda de lugar: o resto do
   // desenho são os mesmos objetos, e o React Flow não redesenha o que não mudou.
@@ -215,7 +231,7 @@ function Tela() {
   vistaRef.current = vista
   const orgRef = useRef(org)
   orgRef.current = org
-  const saida = useSaida({ retrato, org, endedWindowMs: janelaEncerradas })
+  const saida = useSaida({ retrato, org, endedWindowMs: janelaEncerradas, comPlano: mostrarPlano })
 
   // A janela nasce escondida: aparece quando a tela já tem o que mostrar.
   useEffect(() => {
@@ -513,6 +529,15 @@ function Tela() {
     [mudarOrg],
   )
 
+  // A barra do plano no card (ou na lista) abre o painel na hora, já no plano: não espera o duplo clique,
+  // que ali não renomeia nada, e não fecha o painel se ele já está aberto nessa sessão.
+  const verPlano = useCallback((chave: string) => {
+    if (Date.now() - ultimoArraste.current < 250) return
+    clearTimeout(selecaoPendente.current)
+    setSelecionado(sessionNodeId(chave))
+    setPlanoPedido(chave)
+  }, [])
+
   const acoes = useMemo<Acoes>(
     () => ({
       iniciarArraste,
@@ -523,8 +548,9 @@ function Tela() {
       moverGrupo: (id, direcao) => mudarOrg((o) => moverGrupo(o, id, direcao)),
       apagarGrupo: (id) => mudarOrg((o) => apagarGrupo(o, id)),
       escolherCor,
+      verPlano,
     }),
-    [iniciarArraste, mudarOrg, escolherCor],
+    [iniciarArraste, mudarOrg, escolherCor, verPlano],
   )
 
   const acoesDoPainel = useMemo<AcoesDoPainel>(
@@ -559,7 +585,6 @@ function Tela() {
 
   // O clique abre o painel só depois de 220 ms: se vier o segundo clique (renomear), o painel não abre
   // por cima do título.
-  const selecaoPendente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => {
     const cancelar = () => clearTimeout(selecaoPendente.current)
     window.addEventListener('dblclick', cancelar, true)
@@ -762,6 +787,10 @@ function Tela() {
               fechar={() => setAjustes(false)}
               tema={prefs.tema}
               definirTema={(tema) => definirPrefs({ ...prefs, tema })}
+              mostrarPlano={mostrarPlano}
+              definirMostrarPlano={setMostrarPlano}
+              formaDoPlano={formaDoPlano}
+              definirFormaDoPlano={setFormaDoPlano}
               avisos={prefs}
               iniciar={prefs.iniciarComWindows}
               procurarVersao={prefs.procurarVersao}
@@ -828,6 +857,7 @@ function Tela() {
                   alvo={alvo}
                   editandoGrupo={editandoGrupo}
                   destaque={destaque}
+                  mostrarPlano={mostrarPlano}
                   comPainel={selecao !== undefined}
                   aoAlternar={alternarNaLista}
                   aoAlternarMais={alternarMais}
@@ -842,6 +872,9 @@ function Tela() {
           {selecao && (
             <Details
               selecao={selecao}
+              mostrarPlano={mostrarPlano}
+              planoPedido={planoPedido}
+              aoMostrarPlano={() => setPlanoPedido(null)}
               org={org}
               acoes={acoesDoPainel}
               aoFechar={() => setSelecionado(null)}
@@ -1017,6 +1050,10 @@ function Ajustes(props: {
   fechar: () => void
   tema: Tema
   definirTema: (tema: Tema) => void
+  mostrarPlano: boolean
+  definirMostrarPlano: (v: boolean) => void
+  formaDoPlano: FormaDoPlano
+  definirFormaDoPlano: (forma: FormaDoPlano) => void
   avisos: Avisos
   iniciar: boolean
   procurarVersao: boolean
@@ -1060,6 +1097,36 @@ function Ajustes(props: {
                   {t.rotulo}
                 </button>
               ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span>Plano das sessões</span>
+            <div className="ajuste-plano">
+              <label className="checar">
+                <input type="checkbox" checked={props.mostrarPlano} onChange={(e) => props.definirMostrarPlano(e.target.checked)} />
+                <span className="flex flex-col">
+                  <span>Mostrar o plano</span>
+                  <span className="ajuste-aviso-dica">As etapas e as tarefas que o Claude montou</span>
+                </span>
+              </label>
+              <div className={`ajuste-plano-forma ${props.mostrarPlano ? '' : 'is-desligado'}`}>
+                <span>No mapa</span>
+                <div className="seg" role="group" aria-label="O plano no card do mapa">
+                  {FORMAS_NO_MAPA.map((f) => (
+                    <button
+                      key={f.forma}
+                      type="button"
+                      className="seg-opcao"
+                      aria-pressed={props.formaDoPlano === f.forma}
+                      disabled={!props.mostrarPlano}
+                      title={f.dica}
+                      onClick={() => props.definirFormaDoPlano(f.forma)}
+                    >
+                      {f.rotulo}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
           <div className="flex flex-col gap-1.5">

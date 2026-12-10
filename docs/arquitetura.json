@@ -2,7 +2,7 @@
   "versao": 1,
   "nome": "vAgents",
   "resumo": "As sessões do Claude Code desta máquina, com a árvore dos subagentes e o estado ao vivo, num app de bandeja para Windows em Tauri 2, Rust e React.",
-  "conferido": "2026-12-06",
+  "conferido": "2026-12-10",
   "zonas": [
     { "id": "computador", "nome": "No seu computador", "icone": "laptop" },
     { "id": "fora", "nome": "Serviços de fora", "icone": "globe" }
@@ -30,13 +30,13 @@
     {
       "id": "sessoes", "nome": "Leitura das sessões", "papel": "monta o retrato", "icone": "search",
       "zona": "computador", "coluna": 1, "linha": 1,
-      "descricao": "A biblioteca vagents-sessoes, sem Tauri e com testes próprios: lê o registro das sessões abertas, os históricos de trás para frente (depois, só o que cresce), os subagentes e os runs de Workflow, e monta o retrato. É a única parte que conhece os formatos do Claude Code.",
+      "descricao": "A biblioteca vagents-sessoes, sem Tauri e com testes próprios: lê o registro das sessões abertas, os históricos de trás para frente (depois, só o que cresce), os subagentes, os runs de Workflow e a lista de tarefas de cada sessão (o plano, em etapas, com os horários tirados do histórico), e monta o retrato. É a única parte que conhece os formatos do Claude Code.",
       "pastas": ["src-tauri/sessoes"], "tecnologias": ["Rust"]
     },
     {
-      "id": "arquivos", "nome": "Arquivos do Claude", "papel": "sessions/ e projects/", "icone": "file-text",
+      "id": "arquivos", "nome": "Arquivos do Claude", "papel": "sessions/, projects/ e tasks/", "icone": "file-text",
       "zona": "computador", "coluna": 2, "linha": 1,
-      "descricao": "Em cada pasta de configuração do Claude Code (a CLAUDE_CONFIG_DIR e as .claude e .claude-* do seu usuário): sessions/<pid>.json, com o estado de cada sessão aberta, e projects/, com os históricos, os subagentes e os agentes de cada Workflow (com o journal do run) de cada uma."
+      "descricao": "Em cada pasta de configuração do Claude Code (a CLAUDE_CONFIG_DIR e as .claude e .claude-* do seu usuário): sessions/<pid>.json, com o estado de cada sessão aberta; projects/, com os históricos, os subagentes e os agentes de cada Workflow (com o journal do run) de cada uma; e tasks/<sessão>/, com a lista de tarefas que o Claude monta com o TaskCreate, um arquivo por tarefa."
     },
     {
       "id": "aviso", "nome": "Popup de aviso", "papel": "esperando você ou terminou", "icone": "bell",
@@ -52,7 +52,7 @@
     {
       "id": "claude-code", "nome": "Claude Code", "papel": "as suas sessões", "icone": "bot",
       "zona": "computador", "coluna": 2, "linha": 2,
-      "descricao": "Cada sessão aberta grava o próprio estado, o histórico e os subagentes. O vAgents não fala com ele, sem hooks nem configuração: só lê o que ele grava. Testado no Claude Code 2.1.319."
+      "descricao": "Cada sessão aberta grava o próprio estado, o histórico, os subagentes e, quando divide o trabalho em tarefas, a lista delas. O vAgents não fala com ele, sem hooks: só lê o que ele grava. O plano só precisa das ferramentas de tarefas ligadas (o CLAUDE_CODE_ENABLE_TODO_TOOLS=1 no settings.json, nos modelos novos). Testado no Claude Code 2.1.341."
     }
   ],
   "ligacoes": [
@@ -70,10 +70,10 @@
       "id": "ao-vivo", "nome": "Ver as sessões ao vivo",
       "passos": [
         { "em": "claude-code", "texto": "Você pede algo numa sessão do Claude Code, e ela grava o estado e cada passo." },
-        { "em": "arquivos", "texto": "O estado vai para sessions/, e o histórico e os subagentes, para projects/." },
-        { "em": "sessoes", "texto": "A cada segundo, a leitura relê o registro e só o que cresceu nos históricos, e monta o retrato." },
+        { "em": "arquivos", "texto": "O estado vai para sessions/, o histórico e os subagentes, para projects/, e a lista de tarefas, quando o Claude monta uma, para tasks/." },
+        { "em": "sessoes", "texto": "A cada segundo, a leitura relê o registro, só o que cresceu nos históricos e só as tarefas que mudaram, e monta o retrato." },
         { "em": "nucleo", "texto": "Quando o retrato muda, a vigia o manda para a tela e atualiza a bandeja." },
-        { "em": "interface", "texto": "A tela redesenha as caixas, com a árvore dos subagentes e o passo atual de cada um." }
+        { "em": "interface", "texto": "A tela redesenha as caixas, com o plano (a etapa, as tarefas feitas e as que faltam), a árvore dos subagentes e o passo atual de cada um." }
       ]
     },
     {

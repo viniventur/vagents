@@ -1,7 +1,7 @@
 // Os dados de exemplo: a tela aberta num navegador comum (pnpm dev), fora do app, mostra estas sessões
 // fictícias. Servem para mexer no visual sem o Claude Code e para as capturas do README.
 
-import type { AgentView, SessionView, Snapshot } from '../shared/model.ts'
+import type { AgentView, PlanView, SessionView, Snapshot, StageView, TaskView } from '../shared/model.ts'
 import type { Organizacao } from './lib/organizacao.ts'
 
 const MIN = 60_000
@@ -9,6 +9,18 @@ const CONFIG = 'C:\\Users\\voce\\.claude'
 
 function agente(id: string, descricao: string, tipo: string, status: AgentView['status'], comecou: number, fim: number, atividade?: string, pai: string | null = null): AgentView {
   return { id, parentId: pai, description: descricao, agentType: tipo, model: 'claude-sonnet-5-5', status, startedAt: comecou, updatedAt: fim, activity: atividade, depth: pai ? 2 : 1 }
+}
+
+function tarefa(id: string, titulo: string, status: TaskView['status'], comecou?: number, fim?: number, fazendo?: string): TaskView {
+  return { id, title: titulo, status, activeForm: fazendo, createdAt: comecou, startedAt: comecou, finishedAt: fim }
+}
+
+function etapa(numero: number | undefined, nome: string | undefined, tarefas: TaskView[]): StageView {
+  return { number: numero, name: nome, tasks: tarefas }
+}
+
+function plano(atualizado: number, ...etapas: StageView[]): PlanView {
+  return { stages: etapas, updatedAt: atualizado }
 }
 
 function sessao(id: string, dados: Omit<SessionView, 'key' | 'sessionId' | 'configDir' | 'account'>): SessionView {
@@ -46,6 +58,20 @@ export function retratoDeExemplo(agora: number): Snapshot {
           agente('a4', 'Revisar o fluxo de pagamento', 'Explore', 'running', ha(12), ha(0), 'Grep: createPayment'),
           agente('a5', 'Escrever os testes do Pix', 'general-purpose', 'running', ha(9), ha(0), 'Bash: pnpm test checkout'),
         ],
+        plan: plano(
+          ha(1),
+          etapa(1, 'Entender', [
+            tarefa('1', 'Levantar os requisitos do Pix', 'done', ha(48), ha(46)),
+            tarefa('2', 'Mapear o checkout atual', 'done', ha(46), ha(41)),
+          ]),
+          etapa(2, 'Implementar', [
+            tarefa('3', 'Escolher o gateway', 'done', ha(41), ha(30)),
+            tarefa('4', 'Gerar o QR Code dinâmico', 'done', ha(30), ha(18)),
+            tarefa('5', 'Tratar o webhook de confirmação', 'running', ha(12), undefined, 'Tratando o webhook de confirmação'),
+            tarefa('6', 'Criar a tabela de pagamentos', 'pending'),
+          ]),
+          etapa(3, 'Validar', [tarefa('7', 'Escrever os testes do Pix', 'pending'), tarefa('8', 'Testar na homologação', 'pending')]),
+        ),
       }),
       sessao('pedidos', {
         cwd: 'D:\\projetos\\loja-api',
@@ -70,6 +96,18 @@ export function retratoDeExemplo(agora: number): Snapshot {
           agente('w2', 'Lente de segurança', 'Revisar', 'done', ha(10), ha(3), 'Entregando o resultado', 'wf_revisao'),
           agente('w3', 'Lente de desempenho', 'Revisar', 'running', ha(9), ha(0), 'Read: indices.sql', 'wf_revisao'),
         ],
+        plan: plano(
+          ha(6),
+          etapa(1, 'Preparar', [
+            tarefa('1', 'Mapear as dependências da tabela', 'done', ha(22), ha(15)),
+            tarefa('2', 'Criar o schema novo', 'done', ha(15), ha(14)),
+          ]),
+          etapa(2, 'Migrar', [
+            tarefa('3', 'Copiar os pedidos em lotes', 'running', ha(14), undefined, 'Copiando os pedidos em lotes'),
+            tarefa('4', 'Recriar as views e os triggers', 'pending'),
+          ]),
+          etapa(3, 'Conferir', [tarefa('5', 'Validar as contagens', 'pending'), tarefa('6', 'Revisar a migração', 'pending')]),
+        ),
       }),
       sessao('vitrine', {
         cwd: 'D:\\projetos\\loja-web',
@@ -100,6 +138,14 @@ export function retratoDeExemplo(agora: number): Snapshot {
         startedAt: ha(70),
         updatedAt: ha(14),
         agents: [],
+        plan: plano(
+          ha(14),
+          etapa(undefined, undefined, [
+            tarefa('1', 'Ajustar as cores do tema escuro', 'done', ha(68), ha(40)),
+            tarefa('2', 'Conferir o contraste dos links', 'done', ha(40), ha(22)),
+            tarefa('3', 'Atualizar as capturas do README', 'done', ha(22), ha(14)),
+          ]),
+        ),
       }),
       sessao('relatorio', {
         cwd: 'D:\\projetos\\financas',
@@ -116,6 +162,12 @@ export function retratoDeExemplo(agora: number): Snapshot {
           agente('c1', 'Somar as despesas por categoria', 'general-purpose', 'done', ha(110), ha(95), 'Planilha conferida.'),
           agente('c2', 'Montar os gráficos', 'general-purpose', 'done', ha(94), ha(70), 'Gráficos em SVG.'),
         ],
+        plan: plano(
+          ha(55),
+          etapa(1, 'Somar', [tarefa('1', 'Somar as despesas por categoria', 'done', ha(110), ha(95))]),
+          etapa(2, 'Montar', [tarefa('2', 'Montar os gráficos', 'done', ha(94), ha(70)), tarefa('3', 'Gerar o PDF', 'done', ha(70), ha(56))]),
+          etapa(3, 'Enviar', [tarefa('4', 'Enviar o relatório por e-mail', 'pending')]),
+        ),
       }),
     ],
   }

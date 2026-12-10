@@ -1281,6 +1281,7 @@ mod formato_json {
                     activity: None,
                     depth: 1,
                 }],
+                plan: None,
             }],
         }
     }
@@ -1366,5 +1367,590 @@ mod formato_json {
         snap.sessions[0].agents[0].parent_id = Some("a0".into());
         let value = serde_json::to_value(&snap).unwrap();
         assert_eq!(value["sessions"][0]["agents"][0]["parentId"], json!("a0"));
+    }
+}
+
+mod tarefas {
+    use super::*;
+    use std::path::PathBuf;
+
+    use crate::clock::parse_iso_ms;
+    use crate::model::{Account, PlanView, SessionStatus, StageView, TaskStatus, TaskView};
+    use crate::tarefas::{parse_task, split_stage, TaskList};
+    use crate::transcript::describe_tool;
+    use crate::{Monitor, Settings};
+
+    /// O arquivo de uma tarefa, como o Claude Code grava em `tasks/<sessão>/<id>.json`.
+    fn tarefa(id: &str, titulo: &str, estado: &str, etapa: Option<&str>) -> String {
+        let mut t = json!({
+            "id": id, "subject": titulo, "description": format!("Fazer: {titulo}"),
+            "activeForm": format!("Fazendo {id}"), "status": estado, "blocks": [], "blockedBy": []
+        });
+        if let Some(etapa) = etapa {
+            t["metadata"] = json!({ "etapa": etapa });
+        }
+        serde_json::to_string_pretty(&t).unwrap()
+    }
+
+    /// A linha do histórico com o resultado de um TaskCreate, no formato do Claude Code 2.1.341.
+    fn criada(id: &str, titulo: &str, quando: &str) -> String {
+        line(json!({
+            "parentUuid": "p", "isSidechain": false, "type": "user",
+            "message": { "role": "user", "content": [{ "tool_use_id": "toolu_1", "type": "tool_result", "content": format!("Task #{id} created successfully: {titulo}") }] },
+            "uuid": "u", "timestamp": quando,
+            "toolUseResult": { "task": { "id": id, "subject": titulo, "description": "..." } },
+            "sessionId": "s", "version": "2.1.341"
+        }))
+    }
+
+    /// A linha do histórico com o resultado de um TaskUpdate que mudou o estado.
+    fn mudou(id: &str, de: &str, para: &str, quando: &str) -> String {
+        line(json!({
+            "parentUuid": "p", "isSidechain": false, "type": "user",
+            "message": { "role": "user", "content": [{ "tool_use_id": "toolu_2", "type": "tool_result", "content": format!("Updated task #{id} status") }] },
+            "uuid": "u", "timestamp": quando,
+            "toolUseResult": { "success": true, "taskId": id, "updatedFields": ["status"], "statusChange": { "from": de, "to": para } },
+            "sessionId": "s", "version": "2.1.341"
+        }))
+    }
+
+    fn ms(iso: &str) -> i64 {
+        parse_iso_ms(iso).unwrap()
+    }
+
+    const TESTE_REAL: [(&str, &str, &str); 4] = [
+        (
+            "1",
+            "Etapa 1 · Implementar o módulo conversor.py",
+            "Implementar",
+        ),
+        (
+            "2",
+            "Etapa 2 · Escrever os testes em test_conversor.py",
+            "Testar",
+        ),
+        (
+            "3",
+            "Etapa 3 · Rodar os testes e corrigir falhas",
+            "Verificar",
+        ),
+        ("4", "Etapa 4 · Escrever o README.md", "Documentar"),
+    ];
+
+    /// A pasta das tarefas e o histórico como o teste de 10/12/2026 deixou: quatro tarefas, uma por
+    /// etapa, todas concluídas. Devolve o caminho do histórico.
+    fn teste_real(cfg: &Path, sessao: &str) -> PathBuf {
+        let pasta = cfg.join("tasks").join(sessao);
+        fs::create_dir_all(&pasta).unwrap();
+        fs::write(pasta.join(".lock"), "").unwrap();
+        for (id, titulo, etapa) in TESTE_REAL {
+            fs::write(
+                pasta.join(format!("{id}.json")),
+                tarefa(id, titulo, "completed", Some(etapa)),
+            )
+            .unwrap();
+        }
+        let [t1, t2, t3, t4] = TESTE_REAL;
+        let historico: String = [
+            line(json!({ "type": "ai-title", "aiTitle": "Conversor de temperaturas" })),
+            criada("1", t1.1, "2026-12-10T17:54:58.045Z"),
+            criada("2", t2.1, "2026-12-10T17:54:59.100Z"),
+            criada("3", t3.1, "2026-12-10T17:55:00.200Z"),
+            criada("4", t4.1, "2026-12-10T17:55:01.300Z"),
+            mudou("1", "pending", "in_progress", "2026-12-10T17:55:24.259Z"),
+            mudou("1", "in_progress", "completed", "2026-12-10T17:55:31.000Z"),
+            mudou("2", "pending", "in_progress", "2026-12-10T17:55:31.500Z"),
+            mudou("2", "in_progress", "completed", "2026-12-10T17:55:50.000Z"),
+            mudou("3", "pending", "in_progress", "2026-12-10T17:55:51.000Z"),
+            mudou("3", "in_progress", "completed", "2026-12-10T17:56:16.000Z"),
+            mudou("4", "pending", "in_progress", "2026-12-10T17:56:16.500Z"),
+            mudou("4", "in_progress", "completed", "2026-12-10T17:56:25.000Z"),
+        ]
+        .concat();
+        let caminho = cfg
+            .join("projects")
+            .join("D--app")
+            .join(format!("{sessao}.jsonl"));
+        fs::create_dir_all(caminho.parent().unwrap()).unwrap();
+        fs::write(&caminho, historico).unwrap();
+        caminho
+    }
+
+    #[test]
+    fn tira_o_numero_da_etapa_do_titulo() {
+        assert_eq!(
+            split_stage("Etapa 2 · Escrever os testes"),
+            (Some(2), "Escrever os testes")
+        );
+        assert_eq!(
+            split_stage("  fase 3: Revisar o código "),
+            (Some(3), "Revisar o código")
+        );
+        assert_eq!(split_stage("Stage 10 — Deploy"), (Some(10), "Deploy"));
+        assert_eq!(split_stage("ETAPA 1 - Ler"), (Some(1), "Ler"));
+        assert_eq!(split_stage("Etapa 4"), (Some(4), "Etapa 4"));
+        assert_eq!(split_stage("Etapas 2 e 3"), (None, "Etapas 2 e 3"));
+        assert_eq!(split_stage("Fase de testes"), (None, "Fase de testes"));
+        assert_eq!(split_stage("Ação 1 · revisar"), (None, "Ação 1 · revisar"));
+        assert_eq!(split_stage("Corrigir o login"), (None, "Corrigir o login"));
+    }
+
+    #[test]
+    fn le_o_arquivo_da_tarefa() {
+        let t = parse_task(
+            &tarefa("2", TESTE_REAL[1].1, "completed", Some("Testar")),
+            "2",
+        )
+        .unwrap();
+        assert_eq!(t.id, "2");
+        assert_eq!(
+            t.subject,
+            "Etapa 2 · Escrever os testes em test_conversor.py"
+        );
+        assert_eq!(t.status, TaskStatus::Done);
+        assert_eq!(t.stage_name.as_deref(), Some("Testar"));
+        assert_eq!(t.stage_number, None);
+        assert_eq!(t.active_form.as_deref(), Some("Fazendo 2"));
+        assert_eq!(
+            parse_task(&tarefa("1", "x", "in_progress", None), "1")
+                .unwrap()
+                .status,
+            TaskStatus::Running
+        );
+        assert_eq!(
+            parse_task(&tarefa("1", "x", "pending", None), "1")
+                .unwrap()
+                .status,
+            TaskStatus::Pending
+        );
+        // O nome da etapa com o número na frente, ou só o número.
+        let t = parse_task(
+            &tarefa("3", "Integrar", "pending", Some("Etapa 2 · Implementar")),
+            "3",
+        )
+        .unwrap();
+        assert_eq!(
+            (t.stage_number, t.stage_name.as_deref()),
+            (Some(2), Some("Implementar"))
+        );
+        let t = parse_task(&tarefa("3", "Integrar", "pending", Some("3. Validar")), "3").unwrap();
+        assert_eq!(
+            (t.stage_number, t.stage_name.as_deref()),
+            (Some(3), Some("Validar"))
+        );
+        let t = parse_task(
+            r#"{"id":"5","subject":"x","status":"pending","metadata":{"etapa":4}}"#,
+            "5",
+        )
+        .unwrap();
+        assert_eq!((t.stage_number, t.stage_name), (Some(4), None));
+        // Sem id no arquivo, vale o nome dele.
+        assert_eq!(
+            parse_task(r#"{"subject":"x","status":"pending"}"#, "7")
+                .unwrap()
+                .id,
+            "7"
+        );
+    }
+
+    #[test]
+    fn nao_e_tarefa_sem_titulo_apagada_ou_pela_metade() {
+        assert_eq!(parse_task(r#"{"id":"1","status":"pending"}"#, "1"), None);
+        assert_eq!(
+            parse_task(r#"{"id":"1","subject":"x","status":"deleted"}"#, "1"),
+            None
+        );
+        assert_eq!(parse_task(r#"{"id":"1","subject":"x","sta"#, "1"), None);
+        assert_eq!(parse_task("", "1"), None);
+    }
+
+    #[test]
+    fn monta_o_plano_do_teste_real_com_as_etapas_e_os_horarios() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join(".claude");
+        let historico = teste_real(&cfg, "s1");
+        let mut lista = TaskList::new(&cfg.to_string_lossy(), "s1");
+        assert!(!lista.has_tasks());
+        lista.refresh(0, false);
+        assert!(
+            lista.has_tasks(),
+            "o .lock não conta, as quatro tarefas sim"
+        );
+        lista.read_history(&historico, fs::metadata(&historico).unwrap().len());
+
+        let plano = lista.view().unwrap();
+        let etapas: Vec<(Option<u32>, Option<&str>, Vec<&str>)> = plano
+            .stages
+            .iter()
+            .map(|e| {
+                (
+                    e.number,
+                    e.name.as_deref(),
+                    e.tasks.iter().map(|t| t.title.as_str()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            etapas,
+            vec![
+                (
+                    Some(1),
+                    Some("Implementar"),
+                    vec!["Implementar o módulo conversor.py"]
+                ),
+                (
+                    Some(2),
+                    Some("Testar"),
+                    vec!["Escrever os testes em test_conversor.py"]
+                ),
+                (
+                    Some(3),
+                    Some("Verificar"),
+                    vec!["Rodar os testes e corrigir falhas"]
+                ),
+                (Some(4), Some("Documentar"), vec!["Escrever o README.md"]),
+            ]
+        );
+        let t1 = &plano.stages[0].tasks[0];
+        assert_eq!(t1.status, TaskStatus::Done);
+        assert_eq!(t1.active_form.as_deref(), Some("Fazendo 1"));
+        assert_eq!(t1.created_at, Some(ms("2026-12-10T17:54:58.045Z")));
+        assert_eq!(t1.started_at, Some(ms("2026-12-10T17:55:24.259Z")));
+        assert_eq!(t1.finished_at, Some(ms("2026-12-10T17:55:31.000Z")));
+        let t4 = &plano.stages[3].tasks[0];
+        assert_eq!(t4.finished_at, Some(ms("2026-12-10T17:56:25.000Z")));
+    }
+
+    #[test]
+    fn junta_varias_tarefas_por_etapa_e_deixa_as_sem_etapa_no_fim() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join(".claude");
+        let pasta = cfg.join("tasks").join("s");
+        fs::create_dir_all(&pasta).unwrap();
+        let tarefas = [
+            ("1", "Etapa 1 · Ler o código", "completed", Some("Entender")),
+            (
+                "2",
+                "Etapa 2 · Criar a tabela",
+                "completed",
+                Some("Implementar"),
+            ),
+            (
+                "3",
+                "Etapa 1 · Mapear as rotas",
+                "completed",
+                Some("Entender"),
+            ),
+            // Sem o prefixo, mas com o nome de uma etapa que já tem número: entra nela.
+            (
+                "4",
+                "Integrar o gateway",
+                "in_progress",
+                Some("implementar"),
+            ),
+            // Sem etapa nenhuma: numa etapa à parte, no fim.
+            ("5", "Corrigir o teste que falhou", "pending", None),
+            // "10" vem depois de "5", e a etapa 3 depois da 2, mesmo criada por último.
+            ("10", "Etapa 3 · Revisar", "pending", Some("Validar")),
+        ];
+        for (id, titulo, estado, etapa) in tarefas {
+            fs::write(
+                pasta.join(format!("{id}.json")),
+                tarefa(id, titulo, estado, etapa),
+            )
+            .unwrap();
+        }
+        let mut lista = TaskList::new(&cfg.to_string_lossy(), "s");
+        lista.refresh(0, false);
+        let plano = lista.view().unwrap();
+        let etapas: Vec<(Option<u32>, Option<&str>, Vec<&str>)> = plano
+            .stages
+            .iter()
+            .map(|e| {
+                (
+                    e.number,
+                    e.name.as_deref(),
+                    e.tasks.iter().map(|t| t.id.as_str()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            etapas,
+            vec![
+                (Some(1), Some("Entender"), vec!["1", "3"]),
+                (Some(2), Some("Implementar"), vec!["2", "4"]),
+                (Some(3), Some("Validar"), vec!["10"]),
+                (None, None, vec!["5"]),
+            ]
+        );
+        // Sem o histórico, a última escrita do arquivo serve de horário para a em andamento e as concluídas.
+        let andamento = &plano.stages[1].tasks[1];
+        assert_eq!(andamento.status, TaskStatus::Running);
+        assert!(andamento.started_at.is_some());
+        assert_eq!(andamento.finished_at, None);
+        let pendente = &plano.stages[3].tasks[0];
+        assert_eq!((pendente.started_at, pendente.finished_at), (None, None));
+    }
+
+    #[test]
+    fn as_linhas_novas_do_historico_mudam_os_horarios() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join(".claude");
+        let pasta = cfg.join("tasks").join("s");
+        fs::create_dir_all(&pasta).unwrap();
+        fs::write(
+            pasta.join("1.json"),
+            tarefa("1", "Etapa 1 · Ler", "in_progress", Some("Entender")),
+        )
+        .unwrap();
+        let historico = dir.path().join("s.jsonl");
+        fs::write(
+            &historico,
+            criada("1", "Etapa 1 · Ler", "2026-12-10T10:00:00Z"),
+        )
+        .unwrap();
+
+        let mut lista = TaskList::new(&cfg.to_string_lossy(), "s");
+        lista.refresh(0, false);
+        lista.read_history(&historico, fs::metadata(&historico).unwrap().len());
+        lista.apply_history_line(&mudou(
+            "1",
+            "pending",
+            "in_progress",
+            "2026-12-10T10:01:00Z",
+        ));
+        // A linha de um subagente não mexe na lista da sessão.
+        let mut de_subagente: Value = serde_json::from_str(&mudou(
+            "1",
+            "in_progress",
+            "completed",
+            "2026-12-10T10:09:00Z",
+        ))
+        .unwrap();
+        de_subagente["isSidechain"] = json!(true);
+        lista.apply_history_line(&de_subagente.to_string());
+        let t = lista.view().unwrap().stages[0].tasks[0].clone();
+        assert_eq!(t.created_at, Some(ms("2026-12-10T10:00:00Z")));
+        assert_eq!(t.started_at, Some(ms("2026-12-10T10:01:00Z")));
+
+        // Concluída e reaberta: o começo continua o da primeira vez, e o fim some.
+        fs::write(
+            pasta.join("1.json"),
+            tarefa("1", "Etapa 1 · Ler", "completed", Some("Entender")),
+        )
+        .unwrap();
+        lista.apply_history_line(&mudou(
+            "1",
+            "in_progress",
+            "completed",
+            "2026-12-10T10:05:00Z",
+        ));
+        lista.refresh(1000, false);
+        let t = lista.view().unwrap().stages[0].tasks[0].clone();
+        assert_eq!(
+            (t.status, t.finished_at),
+            (TaskStatus::Done, Some(ms("2026-12-10T10:05:00Z")))
+        );
+        fs::write(
+            pasta.join("1.json"),
+            tarefa("1", "Etapa 1 · Ler", "in_progress", Some("Entender")),
+        )
+        .unwrap();
+        lista.apply_history_line(&mudou(
+            "1",
+            "completed",
+            "in_progress",
+            "2026-12-10T10:07:00Z",
+        ));
+        lista.refresh(2000, false);
+        let t = lista.view().unwrap().stages[0].tasks[0].clone();
+        assert_eq!(t.status, TaskStatus::Running);
+        assert_eq!(
+            (t.started_at, t.finished_at),
+            (Some(ms("2026-12-10T10:01:00Z")), None)
+        );
+
+        // A tarefa apagada some da pasta, e do plano; sem tarefa nenhuma, não há plano.
+        fs::remove_file(pasta.join("1.json")).unwrap();
+        lista.refresh(3000, false);
+        assert_eq!(lista.view(), None);
+    }
+
+    #[test]
+    fn arquivo_pela_metade_mantem_o_que_se_leu_antes() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join(".claude");
+        let pasta = cfg.join("tasks").join("s");
+        fs::create_dir_all(&pasta).unwrap();
+        fs::write(pasta.join("1.json"), tarefa("1", "Ler", "pending", None)).unwrap();
+        let mut lista = TaskList::new(&cfg.to_string_lossy(), "s");
+        lista.refresh(0, false);
+        fs::write(pasta.join("1.json"), r#"{"id":"1","subj"#).unwrap();
+        lista.refresh(1000, false);
+        let plano = lista.view().unwrap();
+        assert_eq!(plano.stages[0].tasks[0].title, "Ler");
+    }
+
+    fn settings(cfg: &Path) -> Settings {
+        Settings {
+            config_dirs: vec![cfg.to_path_buf()],
+            accounts: vec![Account {
+                dir: cfg.to_string_lossy().into_owned(),
+                name: "Trabalho".into(),
+                command: None,
+            }],
+            retention_ms: 24 * 3_600_000,
+        }
+    }
+
+    #[test]
+    fn a_sessao_traz_o_plano_e_acompanha_as_mudancas() {
+        let now = ms("2026-12-10T18:00:00Z");
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join(".claude");
+        let historico = teste_real(&cfg, "s1");
+        fs::create_dir_all(cfg.join("sessions")).unwrap();
+        fs::write(
+            cfg.join("sessions").join("7.json"),
+            json!({ "pid": 7, "sessionId": "s1", "cwd": "D:\\app", "status": "busy" }).to_string(),
+        )
+        .unwrap();
+        let mut monitor =
+            Monitor::with_clock(settings(&cfg), Box::new(move || now), Box::new(|_| true));
+        let snap = monitor
+            .tick()
+            .expect("o primeiro tick sempre traz um retrato");
+        let plano = snap.sessions[0].plan.as_ref().expect("a sessão tem plano");
+        assert_eq!(plano.stages.len(), 4);
+        assert_eq!(
+            plano.stages[2].tasks[0].started_at,
+            Some(ms("2026-12-10T17:55:51.000Z"))
+        );
+
+        // Uma tarefa nova, em andamento: o arquivo muda e a linha chega pelo fim do histórico.
+        let pasta = cfg.join("tasks").join("s1");
+        fs::write(
+            pasta.join("5.json"),
+            tarefa(
+                "5",
+                "Etapa 4 · Revisar o README",
+                "in_progress",
+                Some("Documentar"),
+            ),
+        )
+        .unwrap();
+        append(
+            &historico,
+            [
+                criada("5", "Etapa 4 · Revisar o README", "2026-12-10T17:58:00Z"),
+                mudou("5", "pending", "in_progress", "2026-12-10T17:58:30Z"),
+            ]
+            .concat()
+            .as_bytes(),
+        );
+        let snap = monitor.tick().expect("a lista mudou");
+        let etapa = &snap.sessions[0].plan.as_ref().unwrap().stages[3];
+        let ids: Vec<&str> = etapa.tasks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["4", "5"]);
+        assert_eq!(etapa.tasks[1].status, TaskStatus::Running);
+        assert_eq!(etapa.tasks[1].created_at, Some(ms("2026-12-10T17:58:00Z")));
+        assert_eq!(etapa.tasks[1].started_at, Some(ms("2026-12-10T17:58:30Z")));
+        assert_eq!(snap.sessions[0].status, SessionStatus::Running);
+    }
+
+    #[test]
+    fn a_lista_que_aparece_depois_pega_os_horarios_das_linhas_ja_lidas() {
+        let now = ms("2026-12-10T18:00:00Z");
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join(".claude");
+        let project = cfg.join("projects").join("D--app");
+        fs::create_dir_all(cfg.join("sessions")).unwrap();
+        fs::create_dir_all(&project).unwrap();
+        fs::write(
+            cfg.join("sessions").join("7.json"),
+            json!({ "pid": 7, "sessionId": "s", "cwd": "D:\\app", "status": "busy" }).to_string(),
+        )
+        .unwrap();
+        let historico = project.join("s.jsonl");
+        fs::write(
+            &historico,
+            line(json!({ "type": "ai-title", "aiTitle": "Tema" })),
+        )
+        .unwrap();
+        let mut monitor =
+            Monitor::with_clock(settings(&cfg), Box::new(move || now), Box::new(|_| true));
+        let snap = monitor.tick().unwrap();
+        assert_eq!(snap.sessions[0].plan, None);
+
+        // O Claude cria a lista: as linhas chegam pelo fim do histórico antes de a pasta ser vista.
+        append(
+            &historico,
+            criada("1", "Etapa 1 · Ler", "2026-12-10T17:59:00Z").as_bytes(),
+        );
+        monitor.tick();
+        let pasta = cfg.join("tasks").join("s");
+        fs::create_dir_all(&pasta).unwrap();
+        fs::write(
+            pasta.join("1.json"),
+            tarefa("1", "Etapa 1 · Ler", "pending", Some("Entender")),
+        )
+        .unwrap();
+        let snap = monitor.tick().expect("a lista apareceu");
+        let t = &snap.sessions[0].plan.as_ref().unwrap().stages[0].tasks[0];
+        assert_eq!(t.created_at, Some(ms("2026-12-10T17:59:00Z")));
+    }
+
+    #[test]
+    fn descreve_as_ferramentas_de_tarefa() {
+        assert_eq!(
+            describe_tool(
+                "TaskCreate",
+                &object(json!({ "subject": "Etapa 1 · Ler", "description": "x" }))
+            ),
+            "Tarefa nova: Etapa 1 · Ler"
+        );
+        assert_eq!(
+            describe_tool(
+                "TaskUpdate",
+                &object(json!({ "taskId": "1", "status": "completed" }))
+            ),
+            "Atualizando a lista de tarefas"
+        );
+        assert_eq!(
+            describe_tool("TaskList", &object(json!({}))),
+            "Lendo a lista de tarefas"
+        );
+    }
+
+    #[test]
+    fn o_plano_sai_no_formato_do_model_ts() {
+        let plano = PlanView {
+            stages: vec![StageView {
+                number: Some(1),
+                name: Some("Entender".into()),
+                tasks: vec![TaskView {
+                    id: "1".into(),
+                    title: "Ler".into(),
+                    description: None,
+                    active_form: Some("Lendo".into()),
+                    status: TaskStatus::Running,
+                    created_at: Some(1),
+                    started_at: Some(2),
+                    finished_at: None,
+                }],
+            }],
+            updated_at: 3,
+        };
+        let valor = serde_json::to_value(&plano).unwrap();
+        assert_eq!(
+            valor,
+            json!({ "stages": [{ "number": 1, "name": "Entender", "tasks": [{ "id": "1", "title": "Ler", "activeForm": "Lendo", "status": "running", "createdAt": 1, "startedAt": 2 }] }], "updatedAt": 3 })
+        );
+        assert_eq!(serde_json::from_value::<PlanView>(valor).unwrap(), plano);
+        assert_eq!(
+            serde_json::to_value([TaskStatus::Pending, TaskStatus::Running, TaskStatus::Done])
+                .unwrap(),
+            json!(["pending", "running", "done"])
+        );
     }
 }

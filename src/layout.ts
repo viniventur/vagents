@@ -1,11 +1,14 @@
 import type { Edge, Node } from '@xyflow/react'
 import type { AgentStatus, AgentView, SessionStatus, SessionView, Snapshot } from '../shared/model.ts'
 import { VAZIA, corDaSessao, grupoDaSessao, nomeDaSessao, posicaoDaSessao, type Grupo, type Organizacao } from './lib/organizacao.ts'
+import { resumirPlano, tempoDaEtapa, type ModoDoPlano } from './lib/plano.ts'
 
 /** Medidas fixas (em pixels do canvas) usadas no layout e nos componentes. */
 export const SIZE = {
   pad: 20,
   head: 124,
+  /** A barra do plano, embaixo do cabeçalho, quando a sessão tem uma lista de tarefas. */
+  plano: 72,
   mainW: 300,
   mainH: 116,
   agentW: 276,
@@ -36,6 +39,25 @@ export const SIZE = {
   folga: 24,
 } as const
 
+/**
+ * O plano completo no card: a altura de cada linha. O CSS usa as mesmas medidas (o card as passa por
+ * variáveis), e o layout as soma para a árvore dos agentes começar logo embaixo.
+ */
+export const PLANO_COMPLETO = {
+  /** A barra e a conta, em cima. */
+  topo: 26,
+  /** O cabeçalho de uma etapa: a marca, o nome e a conta. */
+  etapa: 22,
+  /** Os horários de uma etapa começada. */
+  tempo: 17,
+  /** Uma tarefa (o título comprido termina em "…"). */
+  tarefa: 22,
+  /** Entre uma etapa e a seguinte. */
+  respiro: 10,
+  /** Embaixo da última etapa, antes da árvore. */
+  fim: 14,
+} as const
+
 export interface Counts {
   running: number
   done: number
@@ -49,6 +71,8 @@ export type SessionNodeData = {
   multiConfig: boolean
   /** A cor que você deu ao card (null: a de sempre). */
   cor: string | null
+  /** Como o card mostra o plano (os Ajustes). */
+  plano: ModoDoPlano
 }
 
 /** Quantas sessões de cada estado. */
@@ -93,6 +117,8 @@ export interface GraphOptions {
   organizacao?: Organizacao
   /** O grupo com o nome em edição. */
   editandoGrupo?: string | null
+  /** Como o card mostra o plano (os Ajustes); sem isso, resumido. */
+  plano?: ModoDoPlano
 }
 
 /** O alvo "sem grupo" do arraste. */
@@ -138,6 +164,24 @@ export interface Graph {
   manuais: Set<string>
   /** Os nós e as ligações de cada sessão, para o card andar inteiro no arraste. */
   porSessao: Map<string, { nodes: string[]; edges: string[] }>
+}
+
+/**
+ * O plano no card: nada (sem plano, ou desligado nos Ajustes), a barra do resumido ou, no completo, a barra
+ * e cada etapa com as tarefas, linha por linha (PLANO_COMPLETO).
+ */
+export function alturaDoPlano(s: SessionView, modo: ModoDoPlano = 'resumido'): number {
+  if (!s.plan || modo === 'oculto') return 0
+  if (modo === 'resumido') return SIZE.plano
+  const l = PLANO_COMPLETO
+  const etapas = resumirPlano(s.plan).etapas
+  const linhas = etapas.reduce((h, e) => h + l.etapa + (tempoDaEtapa(e) ? l.tempo : 0) + e.total * l.tarefa, 0)
+  return l.topo + linhas + l.respiro * Math.max(0, etapas.length - 1) + l.fim
+}
+
+/** O cabeçalho do card mais o plano, se houver: a árvore dos agentes começa embaixo disso. */
+export function alturaDaCabeca(s: SessionView, modo: ModoDoPlano = 'resumido'): number {
+  return SIZE.head + alturaDoPlano(s, modo)
 }
 
 export const sessionNodeId = (key: string) => `s:${key}`
@@ -410,13 +454,14 @@ export function buildGraph(snapshot: Snapshot, opts: GraphOptions): Graph {
   const org = opts.organizacao ?? VAZIA
   const multiConfig = new Set(sessions.map((s) => s.configDir)).size > 1
   const lookup = new Map<string, Selection>()
+  const plano = opts.plano ?? 'resumido'
 
   const boxes: Box[] = sessions.map((s) => {
     const tree = sessionTree(s, opts, lookup)
     const memo = new Map<Item, Measure>()
     const m = measure(tree, memo)
     const w = Math.max(SIZE.minSessionW, m.w + 2 * SIZE.pad)
-    const h = SIZE.head + m.h + SIZE.pad
+    const h = alturaDaCabeca(s, plano) + m.h + SIZE.pad
     return { s, tree, memo, w, h, ended: s.status === 'ended' }
   })
 
@@ -441,12 +486,19 @@ export function buildGraph(snapshot: Snapshot, opts: GraphOptions): Graph {
       id,
       type: 'session',
       position: { x, y },
-      data: { session: box.s, nome: nomeDaSessao(org, box.s), selected: opts.selectedId === id, multiConfig, cor: corDaSessao(org, box.s.key) },
+      data: {
+        session: box.s,
+        nome: nomeDaSessao(org, box.s),
+        selected: opts.selectedId === id,
+        multiConfig,
+        cor: corDaSessao(org, box.s.key),
+        plano,
+      },
       width: box.w,
       height: box.h,
       zIndex: 1,
     })
-    place(box.tree, x + SIZE.pad, y + SIZE.head, box.memo, nodes, edges)
+    place(box.tree, x + SIZE.pad, y + alturaDaCabeca(box.s, plano), box.memo, nodes, edges)
     caixas.set(box.s.key, { grupo, x, y, w: box.w, h: box.h })
     porSessao.set(box.s.key, { nodes: nodes.slice(n0).map((n) => n.id), edges: edges.slice(e0).map((e) => e.id) })
   }

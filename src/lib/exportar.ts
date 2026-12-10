@@ -2,7 +2,7 @@
 // Daqui saem o Markdown e o JSON; o PNG, o PDF e a impressão desenham o mesmo documento (Documento.tsx).
 // Tudo aqui é puro. Ao contrário do mapa e da lista, o documento traz todos os subagentes, sem "+N".
 
-import type { AgentView, SessionView, Snapshot } from '../../shared/model.ts'
+import type { AgentView, PlanView, SessionView, Snapshot } from '../../shared/model.ts'
 import { countAgents, porRecencia, sessoesVisiveis, type Counts, type StatusCounts } from '../layout.ts'
 import {
   AGENT_STATUS,
@@ -19,6 +19,7 @@ import {
   waitingReason,
 } from '../text.ts'
 import { corDaSessao, grupoDaSessao, nomeDaSessao, type Grupo, type Organizacao } from './organizacao.ts'
+import { resumirPlano, resumoDoPlano, tempoDaEtapa, tempoDaTarefa } from './plano.ts'
 
 export type Formato = 'png' | 'pdf' | 'md' | 'json'
 
@@ -58,6 +59,8 @@ export interface Documento {
   temGrupos: boolean
   /** Há sessões de mais de uma conta: aí cada uma mostra a sua. */
   multiConfig: boolean
+  /** O plano de cada sessão entra no documento e no Markdown (desligado nos Ajustes, não; o JSON o traz sempre). */
+  comPlano: boolean
   total: number
   contagem: StatusCounts
   /** Só as seções com sessões. */
@@ -70,6 +73,8 @@ export interface OpcoesDoDocumento {
   endedWindowMs: number
   /** Uma sessão só (a chave dela); sem ela, todas as sessões à mostra. */
   sessao?: string | null
+  /** O plano das sessões, como nos Ajustes; sem isso, ligado. */
+  plano?: boolean
 }
 
 /** A árvore inteira dos subagentes, achatada: cada pai, logo depois os filhos dele, por recência. */
@@ -135,6 +140,7 @@ export function montarDocumento(retrato: Snapshot, org: Organizacao, opts: Opcoe
     sessao: opts.sessao ?? null,
     temGrupos,
     multiConfig: new Set(sessoes.map((s) => s.configDir)).size > 1,
+    comPlano: opts.plano ?? true,
     total: sessoes.length,
     contagem,
     secoes,
@@ -219,6 +225,26 @@ function citacaoMd(texto: string): string {
     .join('\n')
 }
 
+/** O plano: a linha do resumo e, embaixo, cada etapa com as tarefas marcadas ("- [x]") e os horários. */
+function planoEmMd(s: SessionView, plano: PlanView, agora: number): string[] {
+  const r = resumirPlano(plano)
+  const linhas = [`**Plano:** ${escaparMd(resumoDoPlano(r, s))}`, '']
+  for (const e of r.etapas) {
+    const tempo = e.estado === 'pending' ? '' : tempoDaEtapa(e)
+    linhas.push(`- **${escaparMd(e.rotulo)}** (${e.feitas} de ${e.total}${tempo ? `, ${tempo}` : ''})`)
+    for (const t of e.etapa.tasks) {
+      const partes = [
+        escaparMd(t.title),
+        t.status === 'running' ? '_em andamento_' : undefined,
+        tempoDaTarefa(t, agora) || undefined,
+      ].filter(Boolean)
+      linhas.push(`  - [${t.status === 'done' ? 'x' : ' '}] ${partes.join(' · ')}`)
+    }
+  }
+  linhas.push('')
+  return linhas
+}
+
 function sessaoEmMd(item: SessaoNoDocumento, doc: Documento, nivel: number): string {
   const s = item.sessao
   const agora = doc.geradoEm
@@ -251,6 +277,7 @@ function sessaoEmMd(item: SessaoNoDocumento, doc: Documento, nivel: number): str
   const rotuloDoAgora = s.status === 'running' || s.status === 'waiting' ? 'Agora' : 'Último passo'
   const quando = s.activityAt && s.status !== 'waiting' ? ` (${relTime(s.activityAt, agora)})` : ''
   linhas.push(`**${rotuloDoAgora}:** ${escaparMd(agoraNoDocumento(s))}${quando}`, '')
+  if (doc.comPlano && s.plan) linhas.push(...planoEmMd(s, s.plan, agora))
 
   if (item.agentes.length > 0) {
     linhas.push(`**Subagentes:** ${resumoDosSubagentes(item.contagem)}`, '')
@@ -303,6 +330,17 @@ function agenteEmJson(a: AgentView) {
   return { ...a, startedAt: iso(a.startedAt), updatedAt: iso(a.updatedAt) }
 }
 
+function planoEmJson(p: PlanView) {
+  return {
+    ...p,
+    updatedAt: iso(p.updatedAt),
+    stages: p.stages.map((e) => ({
+      ...e,
+      tasks: e.tasks.map((t) => ({ ...t, createdAt: iso(t.createdAt), startedAt: iso(t.startedAt), finishedAt: iso(t.finishedAt) })),
+    })),
+  }
+}
+
 function sessaoEmJson(item: SessaoNoDocumento) {
   const s = item.sessao
   return {
@@ -316,6 +354,7 @@ function sessaoEmJson(item: SessaoNoDocumento) {
     updatedAt: iso(s.updatedAt),
     comandoParaRetomar: resumeCommand(s),
     agents: item.agentes.map(({ agente }) => agenteEmJson(agente)),
+    plan: s.plan ? planoEmJson(s.plan) : undefined,
   }
 }
 

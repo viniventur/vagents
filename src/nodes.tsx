@@ -1,10 +1,31 @@
 import { Handle, Position, type NodeProps, type NodeTypes } from '@xyflow/react'
-import { CaretDown, CaretRight, CaretUp, Check, Palette, PencilSimple, Trash, X } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, CaretUp, Check, CheckCircle, Palette, PencilSimple, Trash, X } from '@phosphor-icons/react'
 import { createContext, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { SessionView } from '../shared/model.ts'
+import type { PlanView, SessionView, TaskStatus } from '../shared/model.ts'
 import { NowContext } from './hooks.ts'
-import type { AgentFlowNode, Counts, LaneFlowNode, MainFlowNode, MoreFlowNode, SessionFlowNode, StatusCounts } from './layout.ts'
+import {
+  PLANO_COMPLETO,
+  SIZE,
+  alturaDoPlano,
+  type AgentFlowNode,
+  type Counts,
+  type LaneFlowNode,
+  type MainFlowNode,
+  type MoreFlowNode,
+  type SessionFlowNode,
+  type StatusCounts,
+} from './layout.ts'
 import type { Grupo } from './lib/organizacao.ts'
+import {
+  agoraDoPlano,
+  dicaDoPlano,
+  resumirPlano,
+  tempoDaEtapa,
+  tempoDaTarefa,
+  textoDaEtapa,
+  textoDasFeitas,
+  type ResumoDoPlano,
+} from './lib/plano.ts'
 import { AGENT_STATUS, ESPERANDO_SHELL, ORDEM_DOS_ESTADOS, SESSION_STATUS, duration, modelLabel, plural, relTime, waitingReason } from './text.ts'
 
 /** De quem é a cor que o seletor está mudando: o quadro de um grupo ou o card de uma sessão. */
@@ -21,6 +42,8 @@ export interface Acoes {
   apagarGrupo: (id: string) => void
   /** Abre (ou fecha, se já está aberto para o mesmo alvo) o seletor de cor junto do botão. */
   escolherCor: (alvo: AlvoDaCor, botao: HTMLElement, peloTeclado: boolean) => void
+  /** Abre o painel da sessão no plano dela. */
+  verPlano: (chave: string) => void
 }
 
 export const AcoesContext = createContext<Acoes | null>(null)
@@ -209,9 +232,149 @@ const SessionNode = memo(function SessionNode({ data }: NodeProps<SessionFlowNod
           <p className="sessao-desc is-vazia">Sem pedido registrado ainda.</p>
         )}
       </header>
+      {s.plan && data.plano === 'resumido' && <PlanoNoCartao sessao={s} plano={s.plan} />}
+      {s.plan && data.plano === 'completo' && <PlanoCompletoNoCartao sessao={s} plano={s.plan} />}
     </div>
   )
 }, soOData)
+
+/** Com mais tarefas que isso, cada etapa vira uma faixa que enche, em vez de um quadradinho por tarefa. */
+const MAX_CELULAS = 40
+
+/**
+ * A barra do plano: um quadradinho por tarefa (cheio: concluída; em ciano: em andamento; vazado: por
+ * fazer), com um respiro entre uma etapa e outra.
+ */
+export function BarraDoPlano({ resumo, className }: { resumo: ResumoDoPlano; className?: string }) {
+  const porTarefa = resumo.total <= MAX_CELULAS
+  return (
+    <span className={cls('plano-barra', className)} aria-hidden>
+      {resumo.etapas.map((e, i) => (
+        <span key={i} className="plano-trecho" style={{ flexGrow: e.total }}>
+          {porTarefa ? (
+            e.etapa.tasks.map((t) => <span key={t.id} className={cls('plano-celula', `is-${t.status}`)} />)
+          ) : (
+            <>
+              <span className="plano-celula is-done" style={{ flexGrow: e.feitas }} />
+              <span className="plano-celula is-running" style={{ flexGrow: e.etapa.tasks.filter((t) => t.status === 'running').length }} />
+              <span className="plano-celula is-pending" style={{ flexGrow: e.etapa.tasks.filter((t) => t.status === 'pending').length }} />
+            </>
+          )}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * O plano no card, embaixo do cabeçalho: em que etapa a sessão está, quantas tarefas já foram feitas e o
+ * que ela está fazendo agora. O clique abre o painel da sessão no plano; o card não arrasta daqui.
+ */
+function PlanoNoCartao({ sessao: s, plano }: { sessao: SessionView; plano: PlanView }) {
+  const acoes = useAcoes()
+  const r = resumirPlano(plano)
+  const agora = agoraDoPlano(r, s)
+  return (
+    <button
+      type="button"
+      className={cls('plano-cartao nodrag nopan', r.completo && 'is-completo')}
+      style={{ height: SIZE.plano }}
+      title={`${dicaDoPlano(r)}\nClique para ver o plano`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        acoes.verPlano(s.key)
+      }}
+    >
+      <span className="plano-topo">
+        <span className="plano-etapa">{textoDaEtapa(r)}</span>
+        <span className="plano-conta">{textoDasFeitas(r)}</span>
+      </span>
+      <BarraDoPlano resumo={r} />
+      <span className={cls('plano-agora', `is-${agora.tipo}`)}>
+        {agora.tipo === 'pronto' ? <Check className="plano-check" weight="bold" aria-hidden /> : <span className="ponto" aria-hidden />}
+        <span className="truncate">{agora.texto}</span>
+      </span>
+    </button>
+  )
+}
+
+/** O ícone de uma tarefa ou de uma etapa: concluída, em andamento ou por fazer. */
+export function MarcaDaTarefa({ estado }: { estado: TaskStatus }) {
+  if (estado === 'done') return <CheckCircle className="tarefa-marca is-done" weight="fill" aria-label="Concluída" />
+  return (
+    <span className={cls('tarefa-marca', `is-${estado}`)} aria-label={estado === 'running' ? 'Em andamento' : 'Por fazer'}>
+      <span />
+    </span>
+  )
+}
+
+/**
+ * As etapas do plano, cada uma com as tarefas e os horários: no painel, no documento e no card do mapa.
+ * No card (`noCartao`), cada tarefa é uma linha só: o título comprido termina em "…" e aparece inteiro na dica.
+ */
+export function EtapasDoPlano({ resumo: r, agora, noCartao = false }: { resumo: ResumoDoPlano; agora: number; noCartao?: boolean }) {
+  return (
+    <ol className="plano-etapas">
+      {r.etapas.map((e, i) => {
+        const tempo = tempoDaEtapa(e)
+        return (
+          <li key={i} className={cls('plano-etapa-item', r.indiceAtual === i && 'is-atual')}>
+            <div className="plano-etapa-cabeca" title={noCartao ? e.rotulo : undefined}>
+              <MarcaDaTarefa estado={e.estado} />
+              <span className="plano-etapa-nome">{e.rotulo}</span>
+              <span className="plano-etapa-conta">
+                {e.feitas} de {e.total}
+              </span>
+            </div>
+            {tempo && <p className="plano-etapa-tempo">{tempo}</p>}
+            <ul className="plano-tarefas">
+              {e.etapa.tasks.map((t) => (
+                <li
+                  key={t.id}
+                  className={cls('plano-tarefa', `is-${t.status}`)}
+                  title={noCartao ? [t.title, t.description].filter(Boolean).join('\n\n') : t.description}
+                >
+                  <MarcaDaTarefa estado={t.status} />
+                  <span className="plano-tarefa-titulo">{t.title}</span>
+                  <span className="plano-tarefa-tempo">{tempoDaTarefa(t, agora)}</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** As medidas das linhas do plano completo, para o CSS: as mesmas que o layout soma (PLANO_COMPLETO). */
+const LINHAS_DO_PLANO = {
+  '--plano-topo': `${PLANO_COMPLETO.topo}px`,
+  '--plano-etapa': `${PLANO_COMPLETO.etapa}px`,
+  '--plano-tempo': `${PLANO_COMPLETO.tempo}px`,
+  '--plano-tarefa': `${PLANO_COMPLETO.tarefa}px`,
+  '--plano-respiro': `${PLANO_COMPLETO.respiro}px`,
+} as CSSProperties
+
+/**
+ * O plano completo no card (nos Ajustes): a barra e a conta em cima e, embaixo, cada etapa com as tarefas
+ * e os horários, como no painel. A altura vem do layout (alturaDoPlano), e a árvore começa logo embaixo.
+ */
+function PlanoCompletoNoCartao({ sessao: s, plano }: { sessao: SessionView; plano: PlanView }) {
+  const now = useContext(NowContext)
+  const r = resumirPlano(plano)
+  return (
+    <section className="plano-completo" style={{ ...LINHAS_DO_PLANO, height: alturaDoPlano(s, 'completo') }} aria-label="Plano">
+      <div className="plano-completo-topo" title={dicaDoPlano(r)}>
+        <BarraDoPlano resumo={r} />
+        <span className="plano-conta">{textoDasFeitas(r)}</span>
+      </div>
+      <EtapasDoPlano resumo={r} agora={now} noCartao />
+    </section>
+  )
+}
 
 /** O que o agente principal da sessão está fazendo (ou esperando). */
 export function agoraDaSessao(s: SessionView): string {

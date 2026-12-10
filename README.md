@@ -134,6 +134,41 @@ de cima rolam até as sessões de cada estado e as fazem piscar.
 
 ![A lista: Recolher tudo deixa só os grupos; abrir um grupo e uma sessão mostra a árvore dos subagentes, e Expandir tudo abre o resto](docs/lista.webp)
 
+### O plano de cada sessão
+
+Quando o Claude divide um trabalho em tarefas (com as ferramentas de tarefas do Claude Code), o card da
+sessão ganha o **plano**, embaixo do cabeçalho: a etapa em que ela está, quantas tarefas já foram feitas
+("4 de 8"), uma barra com um quadradinho por tarefa, separada por etapa (cheio: feita; em ciano: em
+andamento; vazado: por fazer), e o que ela está fazendo agora. Numa sessão parada ou encerrada, ele diz
+quantas tarefas ficaram por fazer. O clique na barra abre o painel já no plano, com cada etapa, as
+tarefas dela, quanto cada uma levou e de que horas a que horas foi cada etapa. A lista ganha a coluna
+**Progresso**, e o plano vai junto no "Salvar como" e na impressão.
+
+Nos Ajustes, **Mostrar o plano** liga e desliga tudo isso, e **No mapa** escolhe como o card o mostra:
+**resumido**, com a barra, ou **completo**, com cada etapa, as tarefas e os horários dentro do card, como
+no painel (a árvore dos subagentes começa logo embaixo).
+
+Para ligar: nos modelos novos, o Claude Code vem com essas ferramentas desligadas. Acrescente ao
+`settings.json` de cada conta (`~/.claude/settings.json`; numa segunda conta, o da pasta dela):
+
+```json
+{
+  "env": { "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1" }
+}
+```
+
+E, para as tarefas virem em etapas, peça isso no `CLAUDE.md` global da conta (`~/.claude/CLAUDE.md`):
+
+```text
+Quando dividir um trabalho em tarefas (TaskCreate), agrupe-as em etapas: ponha o nome da etapa em
+metadata.etapa (ex.: {"etapa": "Implementar"}) e comece o título com "Etapa N · ", com o mesmo N em
+todas as tarefas da mesma etapa. O vAgents mostra o progresso de cada sessão por essas etapas.
+```
+
+Vale para as sessões abertas depois disso. Sem o pedido das etapas, as tarefas aparecem todas juntas,
+numa etapa só. E o Claude só monta a lista em trabalhos de vários passos: numa pergunta rápida, a
+sessão continua sem plano.
+
 ### Quem está esperando por você
 
 <img src="docs/aviso-entrando.webp" width="392" align="right" alt="O popup de aviso entrando no canto da tela: Esperando uma resposta sua, Checkout com Pix, loja-web, clique para abrir">
@@ -193,9 +228,9 @@ sempre.
 
 ### Tudo de uma sessão, num clique
 
-O painel mostra o seu último pedido inteiro, o passo atual, a pasta, a branch, o modelo, o modo de
-permissão, quantos subagentes rodam e terminaram, e a conta. Numa sessão encerrada, ele copia o
-comando para retomá-la (`claude --resume …`, já na pasta e na conta certas).
+O painel mostra o seu último pedido inteiro, o plano (quando há um), o passo atual, a pasta, a branch,
+o modelo, o modo de permissão, quantos subagentes rodam e terminaram, e a conta. Numa sessão encerrada,
+ele copia o comando para retomá-la (`claude --resume …`, já na pasta e na conta certas).
 
 ![O painel de uma sessão: o grupo, a regra da pasta, o último pedido, o passo atual e os detalhes](docs/painel.webp)
 
@@ -219,6 +254,7 @@ para outro programa.
   `.claude` e `.claude-*` do seu usuário). Em "Contas do Claude Code…", dê a cada uma um nome e o
   comando que abre o Claude nela.
 - **Tema:** claro ou escuro, no botão do sol e da lua; nos Ajustes, também "Como o Windows".
+- **Plano:** ligado ou desligado e, no mapa, resumido (a barra) ou completo (as etapas e as tarefas).
 - **Avisos:** o de "esperando você" e o de "terminou", cada um com a sua chave e o seu som (um dos do
   vAgents, nenhum ou um arquivo seu); as sessões encerradas ficam na lista por 1, 3 ou 24 horas.
 - **Versão nova:** quando sai uma, uma pílula discreta na barra de cima ("Versão 0.2.0 disponível") abre a
@@ -303,6 +339,17 @@ foi feito e testado no Claude Code 2.1.319. Se algo parar de bater depois de atu
 </details>
 
 <details>
+<summary><b>O plano de uma sessão não aparece.</b></summary>
+<br>
+
+O plano é a lista de tarefas que o Claude monta com o TaskCreate. Nos modelos novos, essas ferramentas
+vêm desligadas: ligue-as com o `CLAUDE_CODE_ENABLE_TODO_TOOLS` (veja
+[O plano de cada sessão](#o-plano-de-cada-sessão)) e abra uma sessão nova. Mesmo ligadas, o Claude só
+monta a lista quando o trabalho tem vários passos.
+
+</details>
+
+<details>
 <summary><b>O popup não apareceu.</b></summary>
 <br>
 
@@ -328,7 +375,8 @@ de 15 s, nem enquanto algum subagente da sessão ainda roda.
 
 ### De onde vêm os dados
 
-Nada de hooks nem de configuração no Claude Code: o vAgents lê, a cada segundo, o que ele já grava.
+Nada de hooks: o vAgents lê, a cada segundo, o que o Claude Code já grava. A única configuração é a do
+plano, que precisa das ferramentas de tarefas ligadas ([O plano de cada sessão](#o-plano-de-cada-sessão)).
 
 | Arquivo | O que dá |
 | --- | --- |
@@ -337,6 +385,7 @@ Nada de hooks nem de configuração no Claude Code: o vAgents lê, a cada segund
 | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.meta.json` | cada subagente: tipo, descrição, `spawnDepth`, `toolUseId` (quem o criou) e `finished` |
 | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.jsonl` | o passo atual de cada subagente e se ele foi parado no meio |
 | `<config>/projects/<pasta>/<sessão>/subagents/workflows/<run>/` | os agentes de um Workflow (os mesmos dois arquivos) e o `journal.jsonl`, que diz quais terminaram |
+| `<config>/tasks/<sessão>/<id>.json` | a lista de tarefas da sessão: o título, o estado, o que está em andamento (`activeForm`) e a etapa (`metadata.etapa`); os horários vêm do resultado do TaskCreate e do TaskUpdate no histórico |
 
 Os históricos são lidos do fim para o começo e depois só no que cresce, então arquivos de dezenas de
 MB não pesam.
@@ -389,7 +438,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.4.0 src-tauri/target/release/bundle/nsis/vAgents_0.4.0_x64-setup.exe --title "vAgents 0.4.0" --notes-file docs/release-0.4.0.md
+gh release create v0.5.0 src-tauri/target/release/bundle/nsis/vAgents_0.5.0_x64-setup.exe --title "vAgents 0.5.0" --notes-file docs/release-0.5.0.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.
@@ -411,6 +460,7 @@ src-tauri/sessoes/   a leitura das sessões do Claude Code (Rust, sem Tauri, com
   transcript.rs      o que interessa nos históricos (tema, pedido, passo atual)
   subagents.rs       os subagentes e quem criou quem
   workflows.rs       os runs de Workflow, cada um com os seus agentes
+  tarefas.rs         tasks/<sessão>/: o plano, em etapas, com os horários tirados do histórico
   monitor.rs         o retrato de todas as sessões, a cada segundo, só quando muda
 src-tauri/src/
   lib.rs             a janela, os comandos, as contas e a linha que acompanha as sessões
@@ -420,10 +470,12 @@ src-tauri/src/
 src/
   layout.ts          as caixas, as árvores, os grupos, o "pente" das ligações e os cards arrumados à mão
   lib/lista.ts       a lista: as linhas, o recolher e o expandir
+  lib/plano.ts       o plano resumido: a etapa de agora, quanto falta e o que está em andamento
   lib/organizacao.ts os grupos, os nomes, as cores, o lugar dos cards e as regras por pasta
   lib/cor.ts         o hex e as contas do seletor de cor (matiz, saturação e brilho)
   lib/toque.ts       o seu arquivo de som virando um toque (WAV curto, sem silêncio, no volume certo)
   nodes.tsx, App.tsx a tela; Lista.tsx, a lista; SeletorDeCor.tsx, o seletor de cor
+  Plano.tsx          o plano no painel e no documento do "Salvar como"
   Aviso.tsx          o popup; ContasDoClaude.tsx, as contas
   demo.ts            as sessões de exemplo do pnpm dev
 ```

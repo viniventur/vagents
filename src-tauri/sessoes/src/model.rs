@@ -52,6 +52,60 @@ pub struct AgentView {
     pub depth: u32,
 }
 
+/// pending: ainda não começou · running: em andamento · done: concluída.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskStatus {
+    Pending,
+    Running,
+    Done,
+}
+
+/// Uma tarefa da lista de tarefas da sessão (a ferramenta TaskCreate do Claude Code).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskView {
+    /// O id que o Claude Code dá à tarefa ("1", "2"...).
+    pub id: String,
+    /// O título, sem o "Etapa N · " do começo.
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// O que ela está fazendo enquanto está em andamento ("Escrevendo os testes").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_form: Option<String>,
+    pub status: TaskStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<i64>,
+}
+
+/// Uma etapa do plano: as tarefas com o mesmo "Etapa N · " no título (ou, sem ele, o mesmo
+/// `metadata.etapa`). As tarefas sem etapa nenhuma ficam numa etapa sem número nem nome.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StageView {
+    /// O N do "Etapa N · ".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    /// O nome da etapa, do `metadata.etapa` ("Implementar").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub tasks: Vec<TaskView>,
+}
+
+/// A lista de tarefas da sessão, em etapas, na ordem do plano.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanView {
+    pub stages: Vec<StageView>,
+    /// A última mudança na lista.
+    pub updated_at: i64,
+}
+
 /// Uma pasta de configuração do Claude Code, que é uma conta (ex.: ~/.claude-trabalho = "Trabalho").
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +159,9 @@ pub struct SessionView {
     pub started_at: Option<i64>,
     pub updated_at: i64,
     pub agents: Vec<AgentView>,
+    /// A lista de tarefas da sessão, quando o Claude montou uma.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<PlanView>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

@@ -13,6 +13,7 @@ use crate::model::{Account, AgentView, SessionStatus, SessionView, Snapshot};
 use crate::paths::{dir_key, last_segment};
 use crate::registry::{pid_alive, read_registry, session_status, LiveRecord};
 use crate::subagents::{agent_id, resolve_parents, AgentTracker};
+use crate::tarefas::TaskList;
 use crate::transcript::{apply_entry, clip, first_line, parse_line, Mode, TranscriptInfo};
 use crate::workflows::WorkflowRun;
 
@@ -109,11 +110,14 @@ struct SessionState {
     workflow_ids: HashSet<String>,
     agents_at: Option<i64>,
     tail: Option<JsonlTail>,
+    /// A lista de tarefas (`<config>/tasks/<sessão>/`) e os horários dela no histórico.
+    tasks: TaskList,
 }
 
 impl SessionState {
     fn new(session_id: String, config_dir: String) -> SessionState {
         SessionState {
+            tasks: TaskList::new(&config_dir, &session_id),
             session_id,
             config_dir,
             path: None,
@@ -134,6 +138,7 @@ impl SessionState {
             self.path = Some(path.to_path_buf());
             self.tail = None;
             self.info = TranscriptInfo::default();
+            self.tasks.forget_history();
         }
         let Ok(st) = fs::metadata(path) else {
             return;
@@ -163,10 +168,25 @@ impl SessionState {
         }
         if let Some(tail) = self.tail.as_mut() {
             for line in tail.read_new() {
+                if self.tasks.history_read() {
+                    self.tasks.apply_history_line(&line);
+                }
                 if let Some(e) = parse_line(&line) {
                     apply_entry(&mut self.info, &e, Mode::Overwrite, false);
                 }
             }
+        }
+    }
+
+    /// Relê a lista de tarefas. Na primeira vez que ela aparece, lê o histórico do começo atrás dos
+    /// horários; dali em diante, eles chegam com as linhas novas (no [`Self::refresh_transcript`]).
+    fn refresh_tasks(&mut self, now: i64, ended: bool) {
+        self.tasks.refresh(now, ended);
+        if self.tasks.history_read() || !self.tasks.has_tasks() {
+            return;
+        }
+        if let (Some(path), Some(tail)) = (&self.path, &self.tail) {
+            self.tasks.read_history(path, tail.offset());
         }
     }
 
@@ -395,6 +415,7 @@ impl Monitor {
                 state.refresh_transcript(path);
             }
             state.refresh_agents(now, status == SessionStatus::Ended);
+            state.refresh_tasks(now, status == SessionStatus::Ended);
             sessions.push(session_view(
                 &self.accounts,
                 state,
@@ -514,6 +535,7 @@ fn session_view(
         started_at: rec.and_then(|r| r.started_at).or(state.first_at),
         updated_at,
         agents,
+        plan: state.tasks.view(),
     }
 }
 

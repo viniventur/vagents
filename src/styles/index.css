@@ -451,7 +451,9 @@ body,
   background: var(--color-fundo);
   border-bottom: 1px solid var(--color-divisor);
   position: relative;
-  z-index: 5;
+  /* Acima do painel da sessão (10) e do "solte aqui" (15): o popover dos Ajustes nasce dentro da barra e
+     não passa da camada dela. Os diálogos, os menus e o seletor de cor (40 ou mais) ficam por cima. */
+  z-index: 16;
 }
 
 /* A versão nova: uma pílula discreta na barra, que abre a página da versão; o x a dispensa. */
@@ -638,6 +640,34 @@ body,
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--color-magenta);
+}
+
+/* O plano nos Ajustes: mostrar ou não e, no mapa, resumido ou completo (alinhado com o texto da caixa:
+   a caixa e o vão). */
+.ajuste-plano {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-divisor);
+  border-radius: var(--radius-lg);
+}
+.ajuste-plano-forma {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 22px;
+  font-size: 13px;
+  color: var(--color-neutro-700);
+}
+.ajuste-plano-forma .seg-opcao {
+  padding: 4px 12px;
+}
+.ajuste-plano-forma.is-desligado {
+  opacity: 0.5;
+}
+.ajuste-plano-forma .seg-opcao:disabled {
+  pointer-events: none;
 }
 
 /* ---------- O canvas ---------- */
@@ -963,6 +993,324 @@ body,
   }
   .sessao-desc {
     -webkit-line-clamp: 1;
+  }
+}
+
+/* ---------- O plano (a lista de tarefas da sessão) ---------- */
+
+/* As cores das tarefas: concluída é tinta, em andamento é o ciano do "rodando", por fazer é vazada. */
+:root {
+  --c-tarefa-feita: var(--color-neutro-800);
+  --c-tarefa-andamento: var(--c-rodando);
+  --c-tarefa-pendente: color-mix(in srgb, var(--color-texto) 26%, transparent);
+}
+
+/* No card, embaixo do cabeçalho. A altura vem do layout (SIZE.plano); a árvore dos agentes começa embaixo. */
+.plano-cartao {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 7px;
+  width: calc(100% - 24px);
+  margin: 0 12px;
+  padding: 6px 10px 0;
+  border-radius: var(--radius-md);
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.plano-cartao:hover {
+  background: color-mix(in srgb, var(--color-texto) 5%, transparent);
+}
+.plano-cartao:focus-visible {
+  outline: 2px solid var(--color-ciano);
+  outline-offset: 0;
+}
+.plano-topo {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.plano-etapa {
+  min-width: 0;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plano-conta {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-neutro-700);
+  font-variant-numeric: tabular-nums;
+}
+.plano-cartao.is-completo .plano-etapa {
+  color: var(--color-neutro-700);
+}
+
+.plano-barra {
+  display: flex;
+  gap: 5px;
+  height: 6px;
+  min-width: 0;
+}
+.plano-trecho {
+  display: flex;
+  gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.plano-celula {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 1px;
+  background: var(--c-tarefa-feita);
+}
+.plano-celula.is-running {
+  background: var(--c-tarefa-andamento);
+}
+.plano-celula.is-pending {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--c-tarefa-pendente);
+}
+/* A tarefa em andamento respira enquanto a sessão trabalha; parada, fica acesa e quieta. */
+:is(.sessao, .linha-sessao, .plano-painel).is-running .plano-celula.is-running {
+  animation: tarefa-respira 1.6s ease-in-out infinite;
+}
+@keyframes tarefa-respira {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.plano-agora {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-neutro-700);
+}
+.plano-agora .ponto {
+  width: 7px;
+  height: 7px;
+  background: var(--c-tarefa-pendente);
+}
+.plano-agora.is-andamento {
+  color: var(--color-texto);
+}
+.plano-agora.is-andamento .ponto {
+  --c: var(--c-tarefa-andamento);
+  background: var(--c);
+}
+:is(.sessao, .linha-sessao).is-running .plano-agora.is-andamento .ponto {
+  animation: pulso 1.6s ease-out infinite;
+}
+.plano-check {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--c-tarefa-feita);
+}
+
+/* O plano completo no card (nos Ajustes): as etapas e as tarefas do painel, em linhas de altura fixa. O
+   layout soma as mesmas medidas (PLANO_COMPLETO, que o card passa nas variáveis) para a árvore começar logo
+   embaixo; um título comprido termina em "…" e aparece inteiro na dica. */
+.plano-completo {
+  width: calc(100% - 24px);
+  margin: 0 12px;
+  padding: 0 10px;
+  overflow: hidden;
+}
+.plano-completo-topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--plano-topo);
+  font-size: 12.5px;
+}
+.plano-completo-topo .plano-barra {
+  flex: 1;
+}
+.plano-completo .plano-etapas {
+  gap: var(--plano-respiro);
+  margin: 0;
+}
+.plano-completo .plano-etapa-cabeca {
+  height: var(--plano-etapa);
+  font-size: 13px;
+}
+.plano-completo :is(.plano-etapa-nome, .plano-tarefa-titulo) {
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plano-completo .plano-etapa-tempo {
+  height: var(--plano-tempo);
+  margin: 0 0 0 24px;
+  font-size: 11.5px;
+  line-height: var(--plano-tempo);
+}
+.plano-completo .plano-tarefas {
+  gap: 0;
+  margin: 0;
+}
+.plano-completo .plano-tarefa {
+  align-items: center;
+  height: var(--plano-tarefa);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.plano-completo .plano-tarefa .tarefa-marca,
+.plano-completo .plano-tarefa-tempo {
+  margin-top: 0;
+}
+
+/* No painel da sessão: a barra, o que está em andamento e as etapas com as tarefas. */
+.plano-painel {
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  scroll-margin-top: 8px;
+}
+.plano-painel.is-destaque {
+  animation: destaque 1.9s ease-out;
+}
+.plano-painel-cabeca {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.detalhes-secao .plano-painel-cabeca h6 {
+  margin-bottom: 0;
+}
+.plano-painel-cabeca span {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--color-neutro-600);
+  font-variant-numeric: tabular-nums;
+}
+.plano-barra-grande {
+  height: 8px;
+}
+.plano-painel-agora {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--color-neutro-700);
+}
+.plano-painel-agora.is-andamento {
+  color: var(--color-texto);
+}
+.plano-etapas {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.plano-etapa-cabeca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.plano-etapa-nome {
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.plano-etapa-item:not(.is-atual) .plano-etapa-nome {
+  color: var(--color-neutro-700);
+}
+.plano-etapa-conta {
+  margin-left: auto;
+  flex: none;
+  font-size: 12.5px;
+  color: var(--color-neutro-600);
+  font-variant-numeric: tabular-nums;
+}
+.plano-etapa-tempo {
+  margin: 1px 0 0 24px;
+  font-size: 12px;
+  color: var(--color-neutro-600);
+  font-variant-numeric: tabular-nums;
+}
+.plano-tarefas {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0 0 0 24px;
+  list-style: none;
+}
+.plano-tarefa {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.plano-tarefa .tarefa-marca {
+  margin-top: 1px;
+}
+.plano-tarefa-titulo {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plano-tarefa.is-done .plano-tarefa-titulo {
+  color: var(--color-neutro-700);
+}
+.plano-tarefa-tempo {
+  flex: none;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--color-neutro-600);
+  font-variant-numeric: tabular-nums;
+}
+.tarefa-marca {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.tarefa-marca > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.tarefa-marca.is-pending > span {
+  box-shadow: inset 0 0 0 1.5px var(--c-tarefa-pendente);
+}
+.tarefa-marca.is-running > span {
+  --c: var(--c-tarefa-andamento);
+  background: var(--c);
+}
+:is(.plano-painel, .sessao).is-running .tarefa-marca.is-running > span {
+  animation: pulso 1.6s ease-out infinite;
+}
+svg.tarefa-marca.is-done {
+  color: var(--c-tarefa-feita);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plano-celula.is-running,
+  .plano-agora.is-andamento .ponto,
+  .tarefa-marca.is-running > span {
+    animation: none !important;
+  }
+  .plano-painel.is-destaque {
+    animation: none;
+    outline: 2px solid var(--color-ciano);
   }
 }
 
@@ -1473,6 +1821,10 @@ body,
   padding: 0 18px 28px;
   scroll-padding-top: 52px;
 }
+/* Com a coluna do plano (alguma sessão à mostra tem um), depois do estado. */
+.lista.com-plano {
+  --colunas: minmax(0, 1.35fr) minmax(0, 0.5fr) 150px 130px minmax(0, 1fr) 120px;
+}
 
 .lista-colunas {
   position: sticky;
@@ -1757,6 +2109,31 @@ body,
   font-weight: 500;
   color: var(--color-neutro-600);
 }
+.linha-plano {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 12px);
+  min-width: 0;
+  margin: 0 -6px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  color: inherit;
+  cursor: pointer;
+}
+.linha-plano:hover {
+  background: color-mix(in srgb, var(--color-texto) 6%, transparent);
+}
+.linha-plano .plano-barra {
+  flex: 1;
+  height: 5px;
+}
+.linha-plano-conta {
+  flex: none;
+  font-size: 12px;
+  color: var(--color-neutro-700);
+  font-variant-numeric: tabular-nums;
+}
 .linha > .linha-tempo {
   justify-content: flex-end;
   font-size: 12.5px;
@@ -1833,6 +2210,9 @@ body,
   .lista {
     --colunas: minmax(0, 1.45fr) 146px minmax(0, 1fr) 108px;
   }
+  .lista.com-plano {
+    --colunas: minmax(0, 1.45fr) 146px 120px minmax(0, 1fr) 108px;
+  }
   .lista-colunas .col-projeto,
   .linha > .linha-projeto {
     display: none;
@@ -1842,11 +2222,14 @@ body,
   }
 }
 @container (max-width: 700px) {
-  .lista {
+  .lista,
+  .lista.com-plano {
     --colunas: minmax(0, 1fr) 140px 96px;
   }
   .lista-colunas .col-agora,
-  .linha > .linha-agora {
+  .linha > .linha-agora,
+  .lista-colunas .col-progresso,
+  .linha > .linha-progresso {
     display: none;
   }
 }
@@ -2501,6 +2884,13 @@ body,
   font-size: 12px;
   color: var(--color-neutro-600);
   overflow-wrap: anywhere;
+}
+.doc-plano .plano-painel {
+  margin: 0;
+  padding: 0;
+}
+.doc-plano .plano-etapa-item {
+  break-inside: avoid;
 }
 
 /* A impressão (o "Imprimir", o Ctrl+P e o PDF): só o documento, em A4 sem margem, com o fundo do tema

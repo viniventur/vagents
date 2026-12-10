@@ -254,6 +254,15 @@ export function useStoredChoice<T extends string>(key: string, valores: readonly
   return [value, update]
 }
 
+const SIM_OU_NAO = ['sim', 'nao'] as const
+
+/** Um liga e desliga guardado no navegador do app (a tela funciona sem ele). */
+export function useStoredFlag(key: string, initial: boolean): [boolean, (value: boolean) => void] {
+  const [valor, definir] = useStoredChoice(key, SIM_OU_NAO, initial ? 'sim' : 'nao')
+  const update = useCallback((next: boolean) => definir(next ? 'sim' : 'nao'), [definir])
+  return [valor === 'sim', update]
+}
+
 const CHAVE_DAS_DOBRAS = 'vagents:lista-dobras'
 
 /** O que está recolhido na lista, guardado no navegador do app (as exceções mais recentes, até 400). */

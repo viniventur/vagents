@@ -27,6 +27,43 @@ export interface AgentView {
   depth: number
 }
 
+/** pending: ainda não começou · running: em andamento · done: concluída. */
+export type TaskStatus = 'pending' | 'running' | 'done'
+
+/** Uma tarefa da lista de tarefas da sessão (a ferramenta TaskCreate do Claude Code). */
+export interface TaskView {
+  /** O id que o Claude Code dá à tarefa ("1", "2"...). */
+  id: string
+  /** O título, sem o "Etapa N · " do começo. */
+  title: string
+  description?: string
+  /** O que ela está fazendo enquanto está em andamento ("Escrevendo os testes"). */
+  activeForm?: string
+  status: TaskStatus
+  createdAt?: number
+  startedAt?: number
+  finishedAt?: number
+}
+
+/**
+ * Uma etapa do plano: as tarefas com o mesmo "Etapa N · " no título (ou, sem ele, o mesmo metadata.etapa).
+ * As tarefas sem etapa nenhuma ficam numa etapa sem número nem nome.
+ */
+export interface StageView {
+  /** O N do "Etapa N · ". */
+  number?: number
+  /** O nome da etapa, do metadata.etapa ("Implementar"). */
+  name?: string
+  tasks: TaskView[]
+}
+
+/** A lista de tarefas da sessão, em etapas, na ordem do plano. */
+export interface PlanView {
+  stages: StageView[]
+  /** A última mudança na lista. */
+  updatedAt: number
+}
+
 /** Uma pasta de configuração do Claude Code, que é uma conta (ex.: ~/.claude-trabalho = "Trabalho"). */
 export interface Account {
   dir: string
@@ -63,6 +100,8 @@ export interface SessionView {
   startedAt?: number
   updatedAt: number
   agents: AgentView[]
+  /** A lista de tarefas da sessão, quando o Claude montou uma. */
+  plan?: PlanView
 }
 
 export interface Snapshot {

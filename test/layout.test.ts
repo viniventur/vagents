@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentView, SessionView, Snapshot } from '../shared/model.ts'
-import { SEM_GRUPO, SIZE, areaNoPonto, buildGraph, collapse, countAgents, perColumn, porRecencia, roundedPath } from '../src/layout.ts'
+import type { AgentView, PlanView, SessionView, Snapshot } from '../shared/model.ts'
+import {
+  PLANO_COMPLETO,
+  SEM_GRUPO,
+  SIZE,
+  alturaDaCabeca,
+  alturaDoPlano,
+  areaNoPonto,
+  buildGraph,
+  collapse,
+  countAgents,
+  perColumn,
+  porRecencia,
+  roundedPath,
+} from '../src/layout.ts'
 import { VAZIA, alternarRecolhido, criarGrupo, moverSessao } from '../src/lib/organizacao.ts'
+import type { ModoDoPlano } from '../src/lib/plano.ts'
 
 const agent = (id: string, status: AgentView['status'], updatedAt: number, parentId: string | null = null): AgentView => ({
   id,
@@ -110,6 +124,56 @@ describe('buildGraph', () => {
     expect(s1.every((e) => e.data?.route !== undefined)).toBe(true)
     expect(s1.filter((e) => e.data?.route?.laneK === null)).toHaveLength(10)
     expect(graph.edges.filter((e) => e.source === 'm:s2').every((e) => e.data?.route === undefined)).toBe(true)
+  })
+
+  it('a sessão com plano ganha a barra embaixo do cabeçalho, e a árvore começa depois dela', () => {
+    const comPlano: SessionView = {
+      ...session('p', 'running', [agent('x', 'running', 1)]),
+      plan: { stages: [{ number: 1, name: 'Ler', tasks: [{ id: '1', title: 'Ler', status: 'running' }] }], updatedAt: 0 },
+    }
+    const semPlano = session('q', 'running', [agent('x', 'running', 1)])
+    expect(alturaDaCabeca(comPlano)).toBe(SIZE.head + SIZE.plano)
+    expect(alturaDaCabeca(semPlano)).toBe(SIZE.head)
+    const graph = buildGraph(snap([comPlano, semPlano]), opts)
+    const no = (id: string) => graph.nodes.find((n) => n.id === id)!
+    expect(no('s:p').height).toBe((no('s:q').height ?? 0) + SIZE.plano)
+    // O agente principal (e o resto da árvore) fica abaixo da barra.
+    expect(no('m:p').position.y - no('s:p').position.y).toBe(SIZE.head + SIZE.plano)
+    expect(no('m:q').position.y - no('s:q').position.y).toBe(SIZE.head)
+    expect(no('a:p:x').position.y).toBeGreaterThanOrEqual(no('s:p').position.y + SIZE.head + SIZE.plano)
+  })
+
+  it('no plano completo, o card cresce linha por linha; com o plano desligado, fica sem ele', () => {
+    const plano: PlanView = {
+      stages: [
+        { number: 1, name: 'Ler', tasks: [{ id: '1', title: 'Ler', status: 'done', startedAt: 1_000, finishedAt: 61_000 }] },
+        {
+          number: 2,
+          name: 'Fazer',
+          tasks: [
+            { id: '2', title: 'Fazer A', status: 'running', startedAt: 61_000 },
+            { id: '3', title: 'Fazer B', status: 'pending' },
+          ],
+        },
+        { number: 3, name: 'Ver', tasks: [{ id: '4', title: 'Ver', status: 'pending' }] },
+      ],
+      updatedAt: 0,
+    }
+    const s: SessionView = { ...session('p', 'running', [agent('x', 'running', 1)]), plan: plano }
+    const l = PLANO_COMPLETO
+    // As três etapas, os horários das duas que começaram, as quatro tarefas e os respiros entre as etapas.
+    const completo = l.topo + 3 * l.etapa + 2 * l.tempo + 4 * l.tarefa + 2 * l.respiro + l.fim
+    expect(alturaDoPlano(s, 'completo')).toBe(completo)
+    expect(alturaDoPlano(s, 'resumido')).toBe(SIZE.plano)
+    expect(alturaDoPlano(s, 'oculto')).toBe(0)
+    expect(alturaDoPlano(session('q', 'idle'), 'completo')).toBe(0)
+
+    const no = (modo: ModoDoPlano, id: string) => buildGraph(snap([s]), { ...opts, plano: modo }).nodes.find((n) => n.id === id)!
+    expect(no('completo', 'm:p').position.y - no('completo', 's:p').position.y).toBe(SIZE.head + completo)
+    expect(no('oculto', 'm:p').position.y - no('oculto', 's:p').position.y).toBe(SIZE.head)
+    expect((no('completo', 's:p').height ?? 0) - (no('oculto', 's:p').height ?? 0)).toBe(completo)
+    expect(no('completo', 's:p').data).toMatchObject({ plano: 'completo' })
+    expect(no('oculto', 's:p').data).toMatchObject({ plano: 'oculto' })
   })
 
   it('com muitos filhos, as colunas crescem para o bloco não virar uma faixa', () => {

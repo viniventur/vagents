@@ -179,7 +179,9 @@ pub(crate) fn describe_tool(name: &str, input: &Json) -> String {
         "WebFetch" => with_detail("Lendo", host(s("url"))),
         "Skill" => with_detail("Skill", s("skill")),
         "AskUserQuestion" => "Fazendo uma pergunta para você".to_string(),
-        "TodoWrite" => "Atualizando a lista de tarefas".to_string(),
+        "TodoWrite" | "TaskUpdate" => "Atualizando a lista de tarefas".to_string(),
+        "TaskCreate" => with_detail("Tarefa nova", s("subject")),
+        "TaskList" | "TaskGet" => "Lendo a lista de tarefas".to_string(),
         // O último passo de um subagente: devolver o que achou a quem o lançou.
         "StructuredOutput" | "SubagentHandback" => "Entregando o resultado".to_string(),
         _ if name.starts_with("mcp__") => {

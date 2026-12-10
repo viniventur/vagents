@@ -12,6 +12,7 @@ import {
   type SessaoNoDocumento,
 } from './lib/exportar.ts'
 import { Selo, cls } from './nodes.tsx'
+import { PlanoDoPainel } from './Plano.tsx'
 import { DEPOIS_DO_SHELL, ESPERANDO_SHELL, clock, modelLabel, plural, relTime, resumeCommand, waitingReason } from './text.ts'
 
 /**
@@ -124,6 +125,12 @@ function SessaoNoDocumentoView({ item, doc }: { item: SessaoNoDocumento; doc: Da
           {s.activityAt && s.status !== 'waiting' && <p className="doc-nota">{relTime(s.activityAt, agora)}</p>}
         </div>
       </div>
+
+      {doc.comPlano && s.plan && (
+        <div className="doc-bloco doc-plano">
+          <PlanoDoPainel sessao={s} plano={s.plan} agora={agora} />
+        </div>
+      )}
 
       <dl className="detalhes-grade doc-grade">
         <Linha rotulo="Pasta">{s.cwd ? <span className="codigo">{s.cwd}</span> : '—'}</Linha>

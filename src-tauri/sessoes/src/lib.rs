@@ -10,6 +10,7 @@
 //! | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.meta.json` | cada subagente: tipo, descrição, `spawnDepth`, `toolUseId` (quem o criou) e `finished` |
 //! | `<config>/projects/<pasta>/<sessão>/subagents/agent-<id>.jsonl` | o passo atual de cada subagente e se ele foi parado no meio (`[Request interrupted by user]`) |
 //! | `<config>/projects/<pasta>/<sessão>/subagents/workflows/<run>/` | os agentes de um Workflow (os mesmos dois arquivos) e o `journal.jsonl`, com o `result` de cada um que terminou |
+//! | `<config>/tasks/<sessão>/<id>.json` | a lista de tarefas da sessão (TaskCreate): título, estado, `activeForm` e a etapa (`metadata.etapa`); os horários vêm do `toolUseResult` dessas chamadas no histórico |
 //!
 //! Os históricos são lidos do fim para o começo e depois só no que cresce, então arquivos de dezenas
 //! de MB não pesam.
@@ -39,6 +40,7 @@ mod monitor;
 mod paths;
 mod registry;
 mod subagents;
+mod tarefas;
 mod transcript;
 mod workflows;
 
