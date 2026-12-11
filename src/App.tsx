@@ -59,7 +59,7 @@ import {
   type Graph,
   type MoreNodeData,
 } from './layout.ts'
-import { api, type Preferencias, type Tema, type TipoDeAviso } from './lib/api.ts'
+import { api, dentroDoApp, type HookNaConta, type PosicaoDaPergunta, type Preferencias, type Tema, type TipoDeAviso } from './lib/api.ts'
 import { copiarTexto } from './lib/copiar.ts'
 import { TUDO_ABERTO, TUDO_FECHADO, abrirDobras, acaoDoTudo, alternarDobra, montarLista, type Lista } from './lib/lista.ts'
 import { escalaDaPinca, zoomNoPonto } from './lib/pinca.ts'
@@ -442,7 +442,7 @@ function Tela() {
   )
 
   /**
-   * Começa a arrastar uma sessão (pelo cabeçalho do card, ou pela linha na lista); só vira arraste depois
+   * Começa a arrastar uma sessão (de qualquer lugar do card, ou pela linha na lista); só vira arraste depois
    * de 6 px (antes é clique). No mapa, o card anda com o ponteiro: solto no grupo dele, fica onde você o
    * deixou; num grupo arrumado à mão, entra onde caiu; num grupo automático, vai para o fim dele. Na lista
    * (e na área "solte aqui", nas duas), só muda de grupo.
@@ -551,9 +551,22 @@ function Tela() {
     setPlanoPedido(chave)
   }, [])
 
+  // Um agente (ou o "+N") só sabe a chave da sessão: a sessão e o nome vêm do card dela no mapa.
+  const arrastarCard = useCallback(
+    (chave: string, e: ReactPointerEvent) => {
+      const id = sessionNodeId(chave)
+      const card = graphRef.current?.nodes.find((n) => n.id === id)
+      if (card?.type === 'session') {
+        iniciarArraste(card.data.session, card.data.nome, e)
+      }
+    },
+    [iniciarArraste],
+  )
+
   const acoes = useMemo<Acoes>(
     () => ({
       iniciarArraste,
+      arrastarCard,
       renomearSessao: (chave, nome) => mudarOrg((o) => renomearSessao(o, chave, nome)),
       editarGrupo: setEditandoGrupo,
       renomearGrupo: (id, nome) => mudarOrg((o) => renomearGrupo(o, id, nome)),
@@ -564,7 +577,7 @@ function Tela() {
       verPlano,
       alternarAgentes: (chave) => mudarOrg((o) => alternarLugarDosAgentes(o, chave, lugarDosAgentes)),
     }),
-    [iniciarArraste, mudarOrg, escolherCor, verPlano, lugarDosAgentes],
+    [iniciarArraste, arrastarCard, mudarOrg, escolherCor, verPlano, lugarDosAgentes],
   )
 
   const acoesDoPainel = useMemo<AcoesDoPainel>(
@@ -808,6 +821,8 @@ function Tela() {
               lugarDosAgentes={lugarDosAgentes}
               definirLugarDosAgentes={setLugarDosAgentes}
               avisos={prefs}
+              resposta={prefs}
+              mudarResposta={(mudanca) => definirPrefs({ ...prefs, ...mudanca })}
               iniciar={prefs.iniciarComWindows}
               procurarVersao={prefs.procurarVersao}
               definirProcurarVersao={(procurarVersao) => definirPrefs({ ...prefs, procurarVersao })}
@@ -955,6 +970,91 @@ type Avisos = Pick<
   'avisar' | 'som' | 'toque' | 'arquivoDoToque' | 'avisarTerminou' | 'somTerminou' | 'toqueTerminou' | 'arquivoDoToqueTerminou'
 >
 
+/** Responder pelo popup: ligado ou não e onde ele abre. */
+type Resposta = Pick<Preferencias, 'responder' | 'posicaoDaPergunta'>
+
+const POSICOES_DA_PERGUNTA: { posicao: PosicaoDaPergunta; rotulo: string; dica: string }[] = [
+  { posicao: 'topo', rotulo: 'No topo', dica: 'Uma ilha escura no meio do topo da tela' },
+  { posicao: 'canto', rotulo: 'No canto', dica: 'No canto de baixo, como os avisos' },
+]
+
+/** O que dizer do hook nos Ajustes: o erro de alguma conta ou, ligado, em quantas ele está. */
+function situacaoDoHook(ligado: boolean, contas: HookNaConta[] | null): { texto: string; erro: boolean } | null {
+  if (!contas) return null
+  const comErro = contas.filter((c) => c.erro)
+  if (comErro.length) return { texto: comErro.map((c) => `Na conta ${c.conta}: ${c.erro}`).join(' '), erro: true }
+  const fora = contas.filter((c) => c.instalado !== ligado)
+  if (fora.length) {
+    const nomes = fora.map((c) => c.conta).join(', ')
+    return { texto: ligado ? `Ainda não ligou em ${nomes}.` : `O hook ainda está em ${nomes}.`, erro: true }
+  }
+  if (!ligado || !contas.length) return null
+  return { texto: contas.length === 1 ? 'O hook está no settings.json da sua conta.' : `O hook está no settings.json das ${contas.length} contas.`, erro: false }
+}
+
+/** Responder nos Ajustes: a chave (que põe ou tira o hook do Claude Code), onde o popup abre, o teste e
+ *  como ficou o hook em cada conta. */
+function AjusteDaResposta(props: { aberto: boolean; resposta: Resposta; mudar: (mudanca: Partial<Resposta>) => void }) {
+  const { responder: ligado, posicaoDaPergunta } = props.resposta
+  const [contas, setContas] = useState<HookNaConta[] | null>(null)
+  // Confere de novo a cada mudança: a resposta do definir_preferencias chega depois de o hook mudar.
+  useEffect(() => {
+    if (!props.aberto || !dentroDoApp()) return
+    let viva = true
+    api.estadoDoHook().then(
+      (c) => viva && setContas(c),
+      () => undefined,
+    )
+    return () => {
+      viva = false
+    }
+  }, [props.aberto, props.resposta])
+  const situacao = situacaoDoHook(ligado, contas)
+
+  return (
+    <div className="ajuste-plano ajuste-resposta">
+      <label className="checar">
+        <input type="checkbox" checked={ligado} onChange={(e) => props.mudar({ responder: e.target.checked })} />
+        <span className="flex flex-col">
+          <span>Responder pelo popup</span>
+          <span className="ajuste-aviso-dica">As perguntas, as permissões e o plano do Claude Code. O terminal continua valendo.</span>
+        </span>
+      </label>
+      <div className={`ajuste-plano-forma ${ligado ? '' : 'is-desligado'}`}>
+        <span>Onde</span>
+        <div className="seg" role="group" aria-label="Onde o popup da pergunta abre">
+          {POSICOES_DA_PERGUNTA.map((p) => (
+            <button
+              key={p.posicao}
+              type="button"
+              className="seg-opcao"
+              aria-pressed={posicaoDaPergunta === p.posicao}
+              disabled={!ligado}
+              title={p.dica}
+              onClick={() => props.mudar({ posicaoDaPergunta: p.posicao })}
+            >
+              {p.rotulo}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="btn btn-fantasma btn-pequeno ml-auto"
+          disabled={!ligado}
+          onClick={() => void api.testarPergunta().catch(() => undefined)}
+        >
+          Testar
+        </button>
+      </div>
+      {situacao && (
+        <p className={situacao.erro ? 'ajuste-aviso-erro' : 'ajuste-aviso-dica'} role={situacao.erro ? 'alert' : undefined}>
+          {situacao.texto}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** As opções da lista do som que não são toques. */
 const SEM_SOM = 'sem-som'
 const ENVIAR = 'enviar'
@@ -1073,6 +1173,8 @@ function Ajustes(props: {
   lugarDosAgentes: LugarDosAgentes
   definirLugarDosAgentes: (lugar: LugarDosAgentes) => void
   avisos: Avisos
+  resposta: Resposta
+  mudarResposta: (mudanca: Partial<Resposta>) => void
   iniciar: boolean
   procurarVersao: boolean
   definirProcurarVersao: (v: boolean) => void
@@ -1194,6 +1296,10 @@ function Ajustes(props: {
                 }
               />
             </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span>Responder sem ir ao terminal</span>
+            <AjusteDaResposta aberto={aberto} resposta={props.resposta} mudar={props.mudarResposta} />
           </div>
           <label className="checar">
             <input type="checkbox" checked={props.iniciar} onChange={(e) => props.definirIniciar(e.target.checked)} />

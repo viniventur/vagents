@@ -1,6 +1,6 @@
 import { X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
-import { api, type TipoDeAviso } from './lib/api.ts'
+import { api, dentroDoApp, type TipoDeAviso } from './lib/api.ts'
 import { Marca } from './Marca.tsx'
 
 /** O que a casca manda para o popup (src-tauri/src/aviso.rs, em window.__AVISO__). */
@@ -25,6 +25,15 @@ export function Aviso({ dados }: { dados: DadosDoAviso }) {
     setSaindo(true)
     setTimeout(() => void api.fecharAviso().catch(() => undefined), 180)
   }
+
+  // A mesma sessão virou uma pergunta na janela de responder: este aviso sai.
+  useEffect(() => {
+    if (!dentroDoApp() || !dados.chave) return
+    const parar = api.aoFecharAviso((chave) => {
+      if (chave === dados.chave) fechar()
+    })
+    return () => void parar.then((f) => f())
+  }, [dados.chave])
 
   // O relógio só anda sem o mouse em cima: dá tempo de ler.
   useEffect(() => {

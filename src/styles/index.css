@@ -673,6 +673,15 @@ body,
 .ajuste-plano-forma .seg-opcao:disabled {
   pointer-events: none;
 }
+/* Responder pelo popup: o mesmo bloco, com o teste na linha do "Onde" e o erro do hook (se houver)
+   alinhado ao texto. */
+.ajuste-resposta .seg {
+  flex: none;
+}
+.ajuste-resposta .ajuste-aviso-erro,
+.ajuste-resposta .ajuste-aviso-dica:last-child {
+  margin-left: 22px;
+}
 
 /* ---------- O canvas ---------- */
 
@@ -842,6 +851,11 @@ body,
   border-radius: var(--radius-lg);
   box-shadow: var(--sombra-md);
   position: relative;
+  /* O card arrasta de qualquer lugar (o plano resumido e os botões são de clicar: a mãozinha). */
+  cursor: grab;
+}
+.sessao:active {
+  cursor: grabbing;
 }
 .sessao::before {
   content: '';
@@ -881,7 +895,7 @@ body,
   box-shadow: var(--sombra-lg);
   opacity: 1;
 }
-.react-flow__node.is-arrastando .sessao-cabeca {
+.react-flow__node.is-arrastando .sessao {
   cursor: grabbing;
 }
 
@@ -894,10 +908,6 @@ body,
 .sessao-cabeca {
   height: 124px;
   padding: 18px 22px 0;
-  cursor: grab;
-}
-.sessao-cabeca:active {
-  cursor: grabbing;
 }
 .sessao-meta {
   display: flex;
@@ -2451,6 +2461,638 @@ svg.tarefa-marca.is-done {
   .aviso,
   .aviso.is-saindo {
     animation: none;
+  }
+}
+
+/* ============================================================================
+   A janela da pergunta (src/Pergunta.tsx): a mesma página, numa janela transparente do tamanho do cartão.
+   No topo, a ilha: escura sempre, arredondada, nasce de uma pílula no meio do topo e recolhe nela. No
+   canto, o cartão dos avisos, no tema da tela. O cartão fica no canto de cima da janela, a uma folga
+   (posta pela tela) que guarda a sombra.
+   ========================================================================== */
+
+:root[data-janela='pergunta'],
+:root[data-janela='pergunta'] body {
+  background: transparent;
+  overflow: hidden;
+}
+
+.pergunta {
+  --raio: var(--radius-lg);
+  --raio-opcao: var(--radius-lg);
+  --superficie: var(--sessao);
+  --sombra: var(--sombra-lg);
+  --tinta-fraca: color-mix(in srgb, var(--color-texto) 6%, transparent);
+  --tinta-media: color-mix(in srgb, var(--color-texto) 10%, transparent);
+  position: fixed;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* A ilha: a tinta do tema escuro, cantos de ilha e uma sombra curta (o desktop por trás pode ser claro). */
+.pergunta.is-topo {
+  --raio: 16px;
+  --raio-opcao: 9px;
+  --superficie: #141312;
+  --sombra: 0 10px 28px rgb(0 0 0 / 0.42), 0 2px 6px rgb(0 0 0 / 0.3);
+  --tinta-fraca: rgb(255 255 255 / 0.06);
+  --tinta-media: rgb(255 255 255 / 0.1);
+}
+
+.pergunta-cartao {
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  /* A altura da tela, posta pela tela (vh não serve: a janela é que se ajusta ao cartão). */
+  max-height: var(--altura-maxima, 720px);
+  padding: 12px 14px 10px;
+  background: var(--superficie);
+  color: var(--color-texto);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  animation: pergunta-entra-canto 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.is-topo .pergunta-cartao {
+  width: 480px;
+  padding: 14px 16px 12px;
+  animation: ilha-abre 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.is-topo .pergunta-cartao > * {
+  animation: ilha-conteudo 260ms 90ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* A ilha nasce da pílula: o recorte começa do tamanho dela, no meio do topo, e abre até o cartão. */
+@keyframes ilha-abre {
+  from {
+    clip-path: inset(0 calc(50% - 110px) calc(100% - 38px) calc(50% - 110px) round 19px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 16px);
+  }
+}
+@keyframes ilha-fecha {
+  to {
+    clip-path: inset(0 calc(50% - 110px) calc(100% - 38px) calc(50% - 110px) round 19px);
+    opacity: 0;
+  }
+}
+@keyframes ilha-conteudo {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes pergunta-entra-canto {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+@keyframes pergunta-sai-canto {
+  to {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+.pergunta.is-saindo .pergunta-cartao {
+  animation: pergunta-sai-canto 170ms ease-in forwards;
+}
+.pergunta.is-topo.is-saindo .pergunta-cartao {
+  animation: ilha-fecha 170ms ease-in forwards;
+}
+
+/* O cabeçalho: a marca, o que é e de qual sessão, as páginas e o recolher. */
+.pergunta-cabeca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+}
+.pergunta-quem {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pergunta-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+.pergunta-tipo {
+  flex: none;
+  font-weight: 650;
+  color: var(--c);
+}
+.pergunta-sessao {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.pergunta-sessao:hover {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-texto) 40%, transparent);
+  text-underline-offset: 3px;
+}
+.pergunta-projeto {
+  margin-left: 15px;
+  font-size: 12.5px;
+  color: var(--color-neutro-700);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pergunta-paginas {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-neutro-700);
+  white-space: nowrap;
+}
+.pergunta-icone {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-neutro-700);
+  transition: background-color 120ms ease-out;
+}
+.pergunta-icone:hover {
+  background: var(--tinta-media);
+  color: var(--color-texto);
+}
+
+/* O corpo: a pergunta, o que ela pede e as opções. Rola por dentro se for maior que a tela. */
+.pergunta-corpo {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: ilha-conteudo 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pergunta-tema {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-neutro-800);
+  background: var(--tinta-media);
+  border-radius: var(--radius-md);
+}
+.is-topo .pergunta-tema {
+  border-radius: 999px;
+}
+.pergunta-titulo {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.pergunta-dica,
+.pergunta-detalhe {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  color: var(--color-neutro-700);
+  text-wrap: pretty;
+}
+/* Nos comandos e nos caminhos, nada de ligaduras: o -- tem de continuar dois hífens. */
+.pergunta-alvo,
+.pergunta-codigo,
+.pergunta-plano code,
+.pergunta-plano pre {
+  font-variant-ligatures: none;
+}
+.pergunta-alvo {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.pergunta-codigo {
+  margin: 8px 0 0;
+  max-height: 168px;
+  overflow: auto;
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--tinta-fraca);
+  border-radius: var(--radius-md);
+}
+.is-topo .pergunta-codigo {
+  border-radius: 8px;
+}
+.troca-sai {
+  color: var(--color-magenta);
+}
+.troca-entra {
+  color: var(--color-ciano);
+}
+
+/* Os passos de várias perguntas: o tema de cada uma, a de agora marcada. */
+.pergunta-passos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.pergunta-passo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-neutro-700);
+  background: transparent;
+  border: 1px solid var(--color-divisor);
+  border-radius: 999px;
+}
+.pergunta-passo[aria-current='step'] {
+  color: var(--color-texto);
+  background: var(--tinta-media);
+  border-color: transparent;
+}
+.pergunta-passo:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* As opções: como as do terminal, numeradas (as teclas 1 a 9 escolhem). */
+.pergunta-opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 10px;
+}
+.opcao {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--color-divisor);
+  border-radius: var(--raio-opcao);
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.opcao:hover {
+  background: var(--tinta-fraca);
+  border-color: color-mix(in srgb, var(--color-texto) 28%, transparent);
+}
+.opcao:active {
+  background: var(--tinta-media);
+}
+/* A opção cujo desenho está à vista (fica marcada quando o ponteiro sai). */
+.opcao.is-vendo {
+  background: var(--tinta-fraca);
+  border-color: color-mix(in srgb, var(--color-texto) 28%, transparent);
+}
+.opcao[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-ciano) 14%, transparent);
+  border-color: var(--color-ciano);
+}
+.opcao-tecla {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-neutro-700);
+  background: var(--tinta-media);
+  border-radius: var(--radius-md);
+}
+.opcao.is-principal .opcao-tecla,
+.opcao[aria-pressed='true'] .opcao-tecla {
+  background: var(--color-ciano);
+  color: var(--color-fundo);
+}
+.is-topo .opcao.is-principal .opcao-tecla,
+.is-topo .opcao[aria-pressed='true'] .opcao-tecla {
+  color: #141312;
+}
+.opcao-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.opcao-rotulo {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.opcao-descricao {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--color-neutro-700);
+}
+.opcao-caixa {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  border: 1.5px solid var(--color-neutro-600);
+  border-radius: var(--radius-md);
+}
+.opcao[aria-pressed='true'] .opcao-caixa {
+  background: var(--color-ciano);
+  border-color: var(--color-ciano);
+  color: var(--color-fundo);
+}
+.opcao.is-escrevendo {
+  cursor: text;
+  border-color: var(--color-ciano);
+  background: var(--tinta-fraca);
+}
+.opcao-campo {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: var(--color-texto);
+  caret-color: var(--color-ciano);
+  background: transparent;
+  border: 0;
+  resize: none;
+  field-sizing: content;
+  max-height: 120px;
+}
+.opcao-campo::placeholder {
+  color: var(--color-neutro-600);
+}
+.opcao-campo:focus-visible {
+  outline: none;
+}
+
+/* Os desenhos das opções (o preview do AskUserQuestion): as opções à esquerda e, à direita, o desenho da
+   que está à vista, como no terminal. O cartão alarga para caber um esboço de tela. */
+.pergunta .pergunta-cartao:has(.com-desenho) {
+  width: min(820px, var(--largura-maxima, 820px));
+}
+.pergunta-escolha.com-desenho {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 10px;
+}
+.com-desenho .pergunta-opcoes {
+  margin-top: 0;
+}
+.pergunta-desenho {
+  margin: 0;
+  min-height: 120px;
+  max-height: clamp(160px, calc(var(--altura-maxima, 720px) - 200px), 460px);
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--tinta-fraca);
+  border-radius: var(--radius-md);
+}
+.is-topo .pergunta-desenho {
+  border-radius: 10px;
+}
+/* Os desenhos de todas as opções no mesmo lugar: a caixa fica do tamanho do maior. */
+.desenho-pilha {
+  display: grid;
+}
+.desenho-camada {
+  grid-area: 1 / 1;
+}
+.desenho-camada.is-oculta {
+  visibility: hidden;
+}
+.pergunta-desenho pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  tab-size: 4;
+  font-variant-ligatures: none;
+}
+.desenho-linha.is-titulo,
+.pergunta-desenho strong {
+  font-weight: 700;
+}
+.pergunta-desenho code {
+  font-family: inherit;
+  color: var(--color-ciano);
+}
+.pergunta-desenho-vazio {
+  font-size: 13px;
+  color: var(--color-neutro-700);
+}
+
+/* O plano: o markdown numa caixa que rola. */
+.pergunta-plano {
+  margin-top: 8px;
+  /* As opções do plano ficam sempre à vista: numa tela baixa, é o plano que encolhe (e rola). */
+  max-height: clamp(96px, calc(var(--altura-maxima, 720px) - 340px), 300px);
+  overflow-y: auto;
+  padding: 4px 12px 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--tinta-fraca);
+  border-radius: var(--radius-md);
+}
+.is-topo .pergunta-plano {
+  border-radius: 10px;
+}
+.pergunta-plano h3,
+.pergunta-plano h4,
+.pergunta-plano h5 {
+  margin: 10px 0 2px;
+  text-wrap: balance;
+}
+.pergunta-plano h3 {
+  font-size: 16px;
+}
+.pergunta-plano h4 {
+  font-size: 15px;
+}
+.pergunta-plano h5 {
+  font-size: 14px;
+}
+.pergunta-plano p,
+.pergunta-plano blockquote {
+  margin: 6px 0 0;
+  text-wrap: pretty;
+}
+.pergunta-plano blockquote {
+  padding-left: 10px;
+  color: var(--color-neutro-700);
+  border-left: 1px solid var(--color-divisor);
+}
+.pergunta-plano ul,
+.pergunta-plano ol {
+  margin: 6px 0 0;
+  padding-left: 22px;
+}
+.pergunta-plano ul {
+  list-style: disc;
+}
+.pergunta-plano ol {
+  list-style: decimal;
+}
+.pergunta-plano li::marker {
+  color: var(--color-neutro-700);
+}
+.pergunta-plano li + li {
+  margin-top: 2px;
+}
+.pergunta-plano code,
+.pergunta-plano pre {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.pergunta-plano code {
+  padding: 0 4px;
+  background: var(--tinta-media);
+  border-radius: var(--radius-md);
+}
+.pergunta-plano pre {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  background: var(--tinta-media);
+  border-radius: var(--radius-md);
+}
+.pergunta-plano hr {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--color-divisor);
+}
+
+/* O pé: o "responder no terminal" à esquerda e, quando há o que mandar, o botão à direita. */
+.pergunta-pe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-divisor);
+}
+.pergunta-terminal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  font-size: 13px;
+  color: var(--color-neutro-700);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-lg);
+  transition: background-color 120ms ease-out;
+}
+.pergunta-terminal:hover {
+  color: var(--color-texto);
+  background: var(--tinta-fraca);
+}
+.is-topo .btn-primario {
+  color: #141312;
+  border-radius: 999px;
+}
+.is-topo .btn-secundario {
+  border-radius: 999px;
+}
+
+/* Recolhida: a pílula, com o ponto que pulsa, o que é, a sessão e quantas esperam. */
+.pergunta-pilula {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  max-width: 340px;
+  padding: 0 12px 0 14px;
+  font-size: 13.5px;
+  color: var(--color-texto);
+  background: var(--superficie);
+  border: 0;
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  animation: ilha-conteudo 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.is-topo .pergunta-pilula {
+  border-radius: 999px;
+}
+.pilula-tipo {
+  flex: none;
+  font-weight: 650;
+  color: var(--c);
+}
+.pilula-sessao {
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pilula-contador {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fundo);
+  background: var(--c);
+  border-radius: 999px;
+}
+.pergunta-pilula svg {
+  flex: none;
+  color: var(--color-neutro-700);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pergunta-cartao,
+  .is-topo .pergunta-cartao,
+  .is-topo .pergunta-cartao > *,
+  .pergunta-corpo,
+  .pergunta-pilula,
+  .pergunta.is-saindo .pergunta-cartao,
+  .pergunta.is-topo.is-saindo .pergunta-cartao {
+    animation: none;
+  }
+  .pergunta.is-saindo .pergunta-cartao {
+    opacity: 0;
   }
 }
 

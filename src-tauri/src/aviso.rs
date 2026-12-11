@@ -7,9 +7,9 @@
 //! tela já converte num WAV curto e fica em toques/<aviso>.wav, na pasta de configuração.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, LogicalPosition, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::avisos::{Aviso, Tipo};
 
@@ -51,6 +51,12 @@ impl Vagas {
         self.0.lock().unwrap().iter().any(|vaga| vaga.as_deref() == Some(rotulo))
     }
 
+    /// As vagas ocupadas, com o rótulo de quem está em cada uma.
+    pub fn ocupadas(&self) -> Vec<(usize, String)> {
+        let lista = self.0.lock().unwrap();
+        lista.iter().enumerate().filter_map(|(i, vaga)| Some((i, vaga.clone()?))).collect()
+    }
+
     /// O popup fechou: a vaga dele fica livre.
     pub fn liberar(&self, rotulo: &str) {
         for vaga in self.0.lock().unwrap().iter_mut() {
@@ -80,15 +86,60 @@ pub fn mostrar(app: &AppHandle, aviso: &Aviso, toque: Option<&Toque>, forcar: bo
     }
 }
 
-fn abrir_popup(app: &AppHandle, aviso: &Aviso) -> tauri::Result<()> {
-    static CONTADOR: AtomicU32 = AtomicU32::new(0);
-    let Some(monitor) = app.primary_monitor()? else {
-        return Ok(());
-    };
+/// A área útil do monitor principal (sem a barra de tarefas), em pixels lógicos.
+pub struct Area {
+    pub esquerda: f64,
+    pub topo: f64,
+    pub direita: f64,
+    pub baixo: f64,
+}
+
+pub fn area_util(app: &AppHandle) -> Option<Area> {
+    let monitor = app.primary_monitor().ok()??;
     let escala = monitor.scale_factor();
     let area = monitor.work_area();
-    let direita = (area.position.x as f64 + area.size.width as f64) / escala;
-    let baixo = (area.position.y as f64 + area.size.height as f64) / escala;
+    Some(Area {
+        esquerda: area.position.x as f64 / escala,
+        topo: area.position.y as f64 / escala,
+        direita: (area.position.x as f64 + area.size.width as f64) / escala,
+        baixo: (area.position.y as f64 + area.size.height as f64) / escala,
+    })
+}
+
+/// A altura que a pergunta ocupa no canto de baixo (os bits de um f64; 0 sem pergunta no canto): os avisos
+/// ficam acima dela.
+static RESERVA: AtomicU64 = AtomicU64::new(0);
+
+fn reserva() -> f64 {
+    f64::from_bits(RESERVA.load(Ordering::Relaxed))
+}
+
+/// Onde fica o popup da vaga.
+fn lugar_da_vaga(area: &Area, indice: usize) -> (f64, f64) {
+    (area.direita - LARGURA - MARGEM, area.baixo - MARGEM - reserva() - (indice as f64 + 1.0) * ALTURA)
+}
+
+/// A pergunta no canto mudou de altura (ou saiu, 0): os avisos abertos sobem ou descem para ficar acima dela.
+pub fn reservar(app: &AppHandle, altura: f64) {
+    if RESERVA.swap(altura.max(0.0).to_bits(), Ordering::Relaxed) == altura.max(0.0).to_bits() {
+        return;
+    }
+    let Some(area) = area_util(app) else {
+        return;
+    };
+    for (indice, rotulo) in app.state::<Vagas>().ocupadas() {
+        if let Some(janela) = app.get_webview_window(&rotulo) {
+            let (x, y) = lugar_da_vaga(&area, indice);
+            let _ = janela.set_position(LogicalPosition::new(x, y));
+        }
+    }
+}
+
+fn abrir_popup(app: &AppHandle, aviso: &Aviso) -> tauri::Result<()> {
+    static CONTADOR: AtomicU32 = AtomicU32::new(0);
+    let Some(area) = area_util(app) else {
+        return Ok(());
+    };
 
     let rotulo = format!("aviso-{}", CONTADOR.fetch_add(1, Ordering::Relaxed));
     // A trava das vagas já foi solta aqui (veja Vagas::reservar).
@@ -104,10 +155,11 @@ fn abrir_popup(app: &AppHandle, aviso: &Aviso) -> tauri::Result<()> {
         "projeto": aviso.projeto,
         "chave": aviso.chave,
     });
+    let (x, y) = lugar_da_vaga(&area, indice);
     let criado = WebviewWindowBuilder::new(app, &rotulo, WebviewUrl::App("index.html".into()))
         .title("vAgents · aviso")
         .inner_size(LARGURA, ALTURA)
-        .position(direita - LARGURA - MARGEM, baixo - MARGEM - (indice as f64 + 1.0) * ALTURA)
+        .position(x, y)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -138,7 +190,7 @@ fn abrir_popup(app: &AppHandle, aviso: &Aviso) -> tauri::Result<()> {
 /// O Windows aceita avisos agora? Não em apresentação, em tela cheia, com a tela bloqueada nem
 /// nas horas de silêncio. Se a consulta falhar, avisa.
 #[cfg(windows)]
-fn windows_aceita_avisos() -> bool {
+pub fn windows_aceita_avisos() -> bool {
     use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_ACCEPTS_NOTIFICATIONS};
     let mut estado = 0;
     let resultado = unsafe { SHQueryUserNotificationState(&mut estado) };
@@ -146,7 +198,7 @@ fn windows_aceita_avisos() -> bool {
 }
 
 #[cfg(not(windows))]
-fn windows_aceita_avisos() -> bool {
+pub fn windows_aceita_avisos() -> bool {
     true
 }
 

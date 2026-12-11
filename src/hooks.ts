@@ -75,6 +75,8 @@ const PREFERENCIAS_PADRAO: Preferencias = {
   somTerminou: true,
   toqueTerminou: 'madeira',
   procurarVersao: true,
+  responder: false,
+  posicaoDaPergunta: 'topo',
   iniciarComWindows: false,
 }
 

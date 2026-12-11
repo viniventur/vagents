@@ -1,5 +1,31 @@
 # Mudanças
 
+## 0.7.0 - 2026-12-11
+
+- **Responder pelo popup:** com a opção ligada nos Ajustes, o que o Claude Code pergunta abre num popup,
+  para responder sem ir ao terminal: as perguntas do AskUserQuestion (uma opção ou várias, ou a resposta
+  escrita, com até quatro perguntas, uma depois da outra), as permissões (o comando, a edição com o que
+  sai e o que entra, o arquivo, a página; permitir, sempre permitir com as sugestões do terminal, ou negar
+  dizendo o que fazer em vez disso) e o plano pronto (aprovar, aprovar aceitando as edições ou continuar
+  planejando). As teclas 1 a 9 escolhem; Esc recolhe numa pílula; com várias esperando, vem uma de cada
+  vez. O aviso de "esperando você" daquela sessão não vem junto.
+- **Os desenhos das opções:** quando o Claude desenha as opções de uma pergunta (o `preview`: um esboço
+  de cada tela, um diagrama, um trecho de código), o popup alarga e mostra, ao lado das opções, o desenho
+  da que está sob o mouse ou com o foco (as setas andam por elas), como o terminal. A resposta leva o
+  desenho escolhido, como a do terminal.
+- **Na ilha do topo ou no canto:** nos Ajustes, o popup abre numa ilha escura no meio do topo da tela ou
+  no canto de baixo, como os avisos, sem roubar o foco, com um "Testar".
+- **O terminal continua valendo:** a pergunta aparece nos dois, e a primeira resposta conta. Respondida
+  no terminal, ou com a sessão fechada, o popup some sozinho. Com o vAgents fechado, fica tudo como antes.
+- **Como funciona:** ligar a opção põe um hook `PermissionRequest` no `settings.json` de cada conta do
+  Claude Code (com uma cópia do arquivo de antes, `settings.json.antes-do-vagents`), que chama o próprio
+  `vagents.exe --responder`; ele fala com o app por uma ponte em `127.0.0.1`, com um token novo a cada
+  abertura. Desligar tira o hook, sem mexer no resto do arquivo. Vem desligado.
+- **O card arrasta de qualquer lugar:** o card só arrastava pelo cabeçalho, e com o plano (resumido ou,
+  pior, completo, quando as etapas são quase o card inteiro) ou com muitos agentes parecia preso. Agora
+  arrasta de qualquer lugar: o cabeçalho, o plano, o fundo e os agentes. O clique continua abrindo o
+  painel (no plano, já nele) ou o agente.
+
 ## 0.6.0 - 2026-12-11
 
 - **Os agentes à direita:** com o plano completo, o card ficava muito alto, porque a árvore dos

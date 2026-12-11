@@ -1,8 +1,8 @@
 {
   "versao": 1,
   "nome": "vAgents",
-  "resumo": "As sessões do Claude Code desta máquina, com a árvore dos subagentes e o estado ao vivo, num app de bandeja para Windows em Tauri 2, Rust e React.",
-  "conferido": "2026-12-10",
+  "resumo": "As sessões do Claude Code desta máquina, com a árvore dos subagentes e o estado ao vivo, e as perguntas delas num popup para responder sem ir ao terminal, num app de bandeja para Windows em Tauri 2, Rust e React.",
+  "conferido": "2026-12-11",
   "zonas": [
     { "id": "computador", "nome": "No seu computador", "icone": "laptop" },
     { "id": "fora", "nome": "Serviços de fora", "icone": "globe" }
@@ -24,7 +24,7 @@
     {
       "id": "nucleo", "nome": "Núcleo Tauri", "papel": "a vigia, a bandeja e o IPC", "icone": "cpu",
       "zona": "computador", "coluna": 0, "linha": 1,
-      "descricao": "A casca em Rust. A linha vigia pede o retrato a cada segundo e, quando ele muda, manda para a tela, põe o ponto magenta na bandeja e decide os avisos. Também os comandos da tela, o Salvar como (com o PDF do WebView2) e o abrir com o Windows. Fechar a janela a destrói, e o app fica na bandeja com uns 8 MB.",
+      "descricao": "A casca em Rust. A linha vigia pede o retrato a cada segundo e, quando ele muda, manda para a tela, põe o ponto magenta na bandeja e decide os avisos. Também os comandos da tela, o Salvar como (com o PDF do WebView2), o abrir com o Windows, a ponte das perguntas e o hook no settings.json de cada conta. Fechar a janela a destrói, e o app fica na bandeja com uns 8 MB.",
       "pastas": ["src-tauri/src", "src-tauri/tauri.conf.json"], "tecnologias": ["Tauri 2", "Rust", "WebView2"]
     },
     {
@@ -36,23 +36,40 @@
     {
       "id": "arquivos", "nome": "Arquivos do Claude", "papel": "sessions/, projects/ e tasks/", "icone": "file-text",
       "zona": "computador", "coluna": 2, "linha": 1,
-      "descricao": "Em cada pasta de configuração do Claude Code (a CLAUDE_CONFIG_DIR e as .claude e .claude-* do seu usuário): sessions/<pid>.json, com o estado de cada sessão aberta; projects/, com os históricos, os subagentes e os agentes de cada Workflow (com o journal do run) de cada uma; e tasks/<sessão>/, com a lista de tarefas que o Claude monta com o TaskCreate, um arquivo por tarefa."
+      "descricao": "Em cada pasta de configuração do Claude Code (a CLAUDE_CONFIG_DIR e as .claude e .claude-* do seu usuário): sessions/<pid>.json, com o estado de cada sessão aberta; projects/, com os históricos, os subagentes e os agentes de cada Workflow (com o journal do run) de cada uma; e tasks/<sessão>/, com a lista de tarefas que o Claude monta com o TaskCreate, um arquivo por tarefa. Com o Responder pelo popup ligado, o vAgents também escreve no settings.json dela: só o grupo do hook dele, guardando antes uma cópia do arquivo (settings.json.antes-do-vagents)."
     },
     {
       "id": "aviso", "nome": "Popup de aviso", "papel": "esperando você ou terminou", "icone": "bell",
       "zona": "computador", "coluna": 0, "linha": 2,
-      "descricao": "Uma janela pequena no canto de baixo, sem moldura e sem roubar o foco, com um toque curto; cabem três empilhadas. Fica quieto em tela cheia, numa apresentação ou com a tela bloqueada.",
+      "descricao": "Uma janela pequena no canto de baixo, sem moldura e sem roubar o foco, com um toque curto; cabem três empilhadas. Fica quieto em tela cheia, numa apresentação ou com a tela bloqueada. A sessão que já está no popup da pergunta não ganha o aviso de esperando.",
       "pastas": ["src/Aviso.tsx", "src-tauri/src/aviso.rs", "src-tauri/src/avisos.rs"]
     },
     {
       "id": "config", "nome": "Pasta do app", "papel": "preferências e grupos", "icone": "folder",
       "zona": "computador", "coluna": 1, "linha": 2,
-      "descricao": "Em %APPDATA%\\br.com.viniciusventura.vagents, sem banco: preferencias.json (o tema e os avisos), organizacao.json (os grupos, os nomes, as cores e as regras por pasta), vagents.config.json (as contas do Claude Code) e toques/, os sons que você enviou."
+      "descricao": "Em %APPDATA%\\br.com.viniciusventura.vagents, sem banco: preferencias.json (o tema e os avisos), organizacao.json (os grupos, os nomes, as cores e as regras por pasta), vagents.config.json (as contas do Claude Code), ponte.json (a porta e o token da ponte, regravado a cada abertura) e toques/, os sons que você enviou."
     },
     {
       "id": "claude-code", "nome": "Claude Code", "papel": "as suas sessões", "icone": "bot",
       "zona": "computador", "coluna": 2, "linha": 2,
-      "descricao": "Cada sessão aberta grava o próprio estado, o histórico, os subagentes e, quando divide o trabalho em tarefas, a lista delas. O vAgents não fala com ele, sem hooks: só lê o que ele grava. O plano só precisa das ferramentas de tarefas ligadas (o CLAUDE_CODE_ENABLE_TODO_TOOLS=1 no settings.json, nos modelos novos). Testado no Claude Code 2.1.341."
+      "descricao": "Cada sessão aberta grava o próprio estado, o histórico, os subagentes e, quando divide o trabalho em tarefas, a lista delas. O vAgents lê o que ele grava e, com o Responder pelo popup ligado nos Ajustes, recebe as permissões, as perguntas e o plano pelo hook PermissionRequest: o terminal mostra a mesma pergunta ao mesmo tempo, e vale a primeira resposta. O plano só precisa das ferramentas de tarefas ligadas (o CLAUDE_CODE_ENABLE_TODO_TOOLS=1 no settings.json, nos modelos novos). Testado no Claude Code 2.1.345."    },
+    {
+      "id": "pergunta", "nome": "Popup da pergunta", "papel": "responder sem o terminal", "icone": "message-square",
+      "zona": "computador", "coluna": 0, "linha": 3,
+      "descricao": "Uma janela transparente, do tamanho do cartão: na ilha escura do meio do topo ou no canto de baixo, como os avisos (nos Ajustes). Mostra a pergunta com as opções (uma ou várias, e a resposta escrita), a permissão com o comando ou a edição (permitir, sempre permitir, negar dizendo por quê) e o plano em markdown (aprovar, aprovar aceitando as edições, continuar planejando). As teclas 1 a 9 escolhem; Esc recolhe numa pílula. Com várias esperando, uma de cada vez (1 de 3). Não rouba o foco e fecha sozinha quando a pergunta foi respondida no terminal ou a sessão fechou.",
+      "pastas": ["src/Pergunta.tsx", "src/lib/pergunta.ts", "src/lib/markdown.ts", "src-tauri/src/pergunta.rs"]
+    },
+    {
+      "id": "ponte", "nome": "Ponte", "papel": "TCP só em 127.0.0.1", "icone": "network",
+      "zona": "computador", "coluna": 1, "linha": 3,
+      "descricao": "Um servidor TCP dentro do app, em 127.0.0.1 numa porta que o Windows sorteia a cada abertura, com um token novo; os dois vão para o ponte.json. Cada conexão traz uma linha (o token e o pedido do hook) e espera a resposta numa linha. Se a conexão cai (a sessão fechou), a pergunta sai da fila.",
+      "pastas": ["src-tauri/src/ponte.rs"], "tecnologias": ["Rust", "std::net"]
+    },
+    {
+      "id": "hook", "nome": "Hook do Claude Code", "papel": "vagents.exe --responder", "icone": "webhook",
+      "zona": "computador", "coluna": 2, "linha": 3,
+      "descricao": "O mesmo vagents.exe, chamado pelo Claude Code a cada PermissionRequest (no settings.json da conta, em forma exec, com 1 h de espera e onFailure continue). Lê o pedido no stdin, acha a porta e o token no ponte.json, manda à ponte e escreve a resposta no stdout. Com o vAgents fechado, sai calado em menos de meio segundo, e fica só o terminal.",
+      "pastas": ["src-tauri/src/hook.rs", "src-tauri/src/main.rs"]
     }
   ],
   "ligacoes": [
@@ -63,7 +80,14 @@
     { "de": "nucleo", "para": "config", "rotulo": "JSON" },
     { "de": "sessoes", "para": "arquivos", "rotulo": "só lê" },
     { "de": "sessoes", "para": "config", "rotulo": "as contas" },
-    { "de": "claude-code", "para": "arquivos", "rotulo": "grava" }
+    { "de": "claude-code", "para": "arquivos", "rotulo": "grava" },
+    { "de": "nucleo", "para": "arquivos", "rotulo": "põe o hook" },
+    { "de": "claude-code", "para": "hook", "rotulo": "PermissionRequest" },
+    { "de": "hook", "para": "ponte", "rotulo": "TCP e token" },
+    { "de": "hook", "para": "config", "rotulo": "ponte.json", "tracejada": true },
+    { "de": "ponte", "para": "nucleo", "rotulo": "a pergunta" },
+    { "de": "nucleo", "para": "pergunta", "rotulo": "abre" },
+    { "de": "pergunta", "para": "nucleo", "rotulo": "IPC" }
   ],
   "fluxos": [
     {
@@ -84,6 +108,18 @@
         { "em": "nucleo", "texto": "A vigia vê que ela passou a esperar, põe o ponto magenta na bandeja e, se não avisou dela nos últimos 30 s, avisa." },
         { "em": "aviso", "texto": "O popup desliza no canto, com duas batidas de madeira, sem roubar o foco." },
         { "em": "interface", "texto": "Um clique no popup abre a janela principal naquela sessão." }
+      ]
+    },
+    {
+      "id": "responder", "nome": "Responder pelo popup",
+      "passos": [
+        { "em": "claude-code", "texto": "Uma sessão pede uma permissão, faz uma pergunta ou mostra o plano. O terminal mostra a pergunta e, ao mesmo tempo, o Claude Code chama o hook." },
+        { "em": "hook", "texto": "O vagents.exe --responder lê o pedido, acha a porta e o token no ponte.json e o manda à ponte." },
+        { "em": "ponte", "texto": "A ponte confere o token e segura a conexão até a resposta." },
+        { "em": "nucleo", "texto": "O núcleo dá à pergunta o nome da sessão, tira o aviso de esperando dela e abre o popup." },
+        { "em": "pergunta", "texto": "O popup aparece na ilha do topo ou no canto, sem roubar o foco, e você responde com um clique ou com as teclas 1 a 9." },
+        { "em": "hook", "texto": "A resposta volta pela ponte ao hook, que a escreve para o Claude Code." },
+        { "em": "claude-code", "texto": "A sessão segue com a sua resposta. Se você respondeu no terminal antes, a vigia vê a sessão sair da espera e o popup fecha sozinho." }
       ]
     },
     {

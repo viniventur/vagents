@@ -46,6 +46,8 @@ export type AlvoDaCor = { tipo: 'grupo'; id: string } | { tipo: 'sessao'; chave:
 /** O que os nós pedem à tela (o App fornece): arrastar, renomear, colorir e mexer nos grupos. */
 export interface Acoes {
   iniciarArraste: (sessao: SessionView, nome: string, e: ReactPointerEvent) => void
+  /** O mesmo, a partir de um agente ou do "+N" do card (nós à parte, que só sabem a chave da sessão). */
+  arrastarCard: (chave: string, e: ReactPointerEvent) => void
   renomearSessao: (chave: string, nome: string) => void
   editarGrupo: (id: string | null) => void
   renomearGrupo: (id: string, nome: string) => void
@@ -215,19 +217,18 @@ const SessionNode = memo(function SessionNode({ data }: NodeProps<SessionFlowNod
   const [editando, setEditando] = useState(false)
   const s = data.session
   return (
+    // O card arrasta de qualquer lugar: o cabeçalho, o plano, o fundo entre os agentes e os próprios agentes
+    // (que são nós à parte, por cima dele: veja o arrastarCard).
     <div
-      className={cls('sessao', `is-${s.status}`, `agentes-${data.agentes}`, data.selected && 'is-selected', data.cor && 'tem-cor')}
+      className={cls('sessao nopan', `is-${s.status}`, `agentes-${data.agentes}`, data.selected && 'is-selected', data.cor && 'tem-cor')}
       style={data.cor ? ({ '--cor-cartao': data.cor } as CSSProperties) : undefined}
+      onPointerDown={(e) => {
+        if (e.button === 0 && !editando) acoes.iniciarArraste(s, data.nome, e)
+      }}
     >
       {/* O cabeçalho e o plano. Com os agentes à direita, numa coluna da largura do layout (SIZE.coluna). */}
       <div className="sessao-coluna" style={data.agentes === 'direita' ? { width: SIZE.coluna } : undefined}>
-        <header
-          className="sessao-cabeca nopan"
-          onPointerDown={(e) => {
-            if (e.button === 0 && !editando) acoes.iniciarArraste(s, data.nome, e)
-          }}
-          title="Arraste para mudar o card de lugar, ou para outro grupo"
-        >
+        <header className="sessao-cabeca" title="Arraste para mudar o card de lugar, ou para outro grupo">
           <div className="sessao-meta">
             <Selo status={s.status} />
             {/* Onde ela roda: no card estreito, desce para uma linha só dela (index.css). */}
@@ -314,7 +315,8 @@ export function BarraDoPlano({ resumo, className }: { resumo: ResumoDoPlano; cla
 
 /**
  * O plano no card, embaixo do cabeçalho: em que etapa a sessão está, quantas tarefas já foram feitas e o
- * que ela está fazendo agora. O clique abre o painel da sessão no plano; o card não arrasta daqui.
+ * que ela está fazendo agora. O clique abre o painel da sessão no plano; arrastar daqui move o card (o
+ * verPlano ignora o clique que encerra um arraste).
  */
 function PlanoNoCartao({ sessao: s, plano }: { sessao: SessionView; plano: PlanView }) {
   const acoes = useAcoes()
@@ -325,8 +327,7 @@ function PlanoNoCartao({ sessao: s, plano }: { sessao: SessionView; plano: PlanV
       type="button"
       className={cls('plano-cartao nodrag nopan', r.completo && 'is-completo')}
       style={{ height: SIZE.plano }}
-      title={`${dicaDoPlano(r)}\nClique para ver o plano`}
-      onPointerDown={(e) => e.stopPropagation()}
+      title={`${dicaDoPlano(r)}\nClique para ver o plano, ou arraste para mudar o card de lugar`}
       onDoubleClick={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()
@@ -437,12 +438,21 @@ export function textoDosSubagentes(c: Counts): string {
   return partes.length ? `Subagentes: ${partes.join(' · ')}` : 'Sem subagentes'
 }
 
+/** Arrastar um agente (ou o "+N") leva o card inteiro; o clique continua abrindo o agente. */
+function useArrastarCard(chave: string): (e: ReactPointerEvent) => void {
+  const acoes = useAcoes()
+  return (e) => {
+    if (e.button === 0) acoes.arrastarCard(chave, e)
+  }
+}
+
 const MainNode = memo(function MainNode({ data }: NodeProps<MainFlowNode>) {
   const now = useContext(NowContext)
   const s = data.session
   const agora = agoraDaSessao(s)
+  const arrastar = useArrastarCard(s.key)
   return (
-    <div className={cls('agente', 'agente-principal', `is-${s.status}`, data.selected && 'is-selected')}>
+    <div className={cls('agente', 'agente-principal nopan', `is-${s.status}`, data.selected && 'is-selected')} onPointerDown={arrastar}>
       <div className="agente-topo">
         <span className="ponto" aria-hidden />
         <span className="agente-tipo">Agente principal</span>
@@ -465,8 +475,9 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<AgentFlowNode>) {
   const a = data.agent
   const rodando = a.status === 'running'
   const tempo = a.startedAt ? (rodando ? now : a.updatedAt) - a.startedAt : undefined
+  const arrastar = useArrastarCard(data.sessionKey)
   return (
-    <div className={cls('agente', `is-${a.status}`, data.selected && 'is-selected')}>
+    <div className={cls('agente nopan', `is-${a.status}`, data.selected && 'is-selected')} onPointerDown={arrastar}>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <div className="agente-topo">
         <span className="ponto" aria-hidden />
@@ -486,6 +497,7 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<AgentFlowNode>) {
 
 const MoreNode = memo(function MoreNode({ data }: NodeProps<MoreFlowNode>) {
   const { hidden, expanded } = data
+  const arrastar = useArrastarCard(data.sessionKey)
   const n = hidden.done + hidden.interrupted
   let rotulo: string
   if (expanded) rotulo = `Recolher ${plural(n, 'subagente antigo', 'subagentes antigos')}`
@@ -496,7 +508,7 @@ const MoreNode = memo(function MoreNode({ data }: NodeProps<MoreFlowNode>) {
     rotulo = `+ ${partes.join(' · ')}`
   }
   return (
-    <div className="mais" role="button">
+    <div className="mais nopan" role="button" onPointerDown={arrastar}>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <span>{rotulo}</span>
       <span className="mais-acao">{expanded ? 'recolher' : 'mostrar'}</span>

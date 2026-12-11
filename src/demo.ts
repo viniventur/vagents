@@ -3,6 +3,7 @@
 
 import type { AgentView, PlanView, SessionView, Snapshot, StageView, TaskView } from '../shared/model.ts'
 import type { Organizacao } from './lib/organizacao.ts'
+import type { Pergunta } from './lib/pergunta.ts'
 
 const MIN = 60_000
 const CONFIG = 'C:\\Users\\voce\\.claude'
@@ -183,4 +184,152 @@ export function organizacaoDeExemplo(): Organizacao {
     sessoes: {},
     pastas: { 'D:\\projetos\\loja-web': 'g-loja', 'D:\\projetos\\loja-api': 'g-loja', 'D:\\projetos\\blog': 'g-pessoal', 'D:\\projetos\\financas': 'g-pessoal' },
   }
+}
+
+/** As perguntas de exemplo da janela da pergunta, num navegador comum: `?pergunta` (as escolhas),
+ *  `?pergunta=varias`, `?pergunta=permissao`, `?pergunta=edicao`, `?pergunta=plano`, `?pergunta=desenho` (as
+ *  opções com o esboço de cada tela) ou `?pergunta=todas`; com `&posicao=canto`, no canto. */
+export function perguntasDeExemplo(qual: string): Pergunta[] {
+  const base = { chegou: Date.now(), sessao: 'exemplo', chave: '', titulo: 'Checkout com Pix', projeto: 'loja-web', sugestoes: [], teste: false }
+  const escolha: Pergunta = {
+    ...base,
+    id: 1,
+    ferramenta: 'AskUserQuestion',
+    entrada: {
+      questions: [
+        {
+          question: 'Onde guardo o QR Code do Pix enquanto o pagamento não confirma?',
+          header: 'QR Code',
+          multiSelect: false,
+          options: [
+            { label: 'No Redis', description: 'Expira sozinho em 15 min; some se o Redis reiniciar' },
+            { label: 'No Postgres', description: 'Fica no histórico do pedido; precisa de uma limpeza' },
+            { label: 'Só na memória', description: 'O mais simples; perde tudo num deploy' },
+          ],
+        },
+      ],
+    },
+  }
+  const varias: Pergunta = {
+    ...base,
+    id: 2,
+    ferramenta: 'AskUserQuestion',
+    entrada: {
+      questions: [
+        (escolha.entrada.questions as unknown[])[0],
+        {
+          question: 'Quais telas avisam quando o Pix cai?',
+          header: 'Telas',
+          multiSelect: true,
+          options: [{ label: 'Carrinho' }, { label: 'Meus pedidos' }, { label: 'Painel da loja', description: 'Com som' }],
+        },
+      ],
+    },
+  }
+  const permissao: Pergunta = {
+    ...base,
+    id: 3,
+    ferramenta: 'Bash',
+    entrada: { command: 'pnpm prisma migrate dev --name pix_qrcode', description: 'Cria a tabela do QR Code no banco de desenvolvimento' },
+    sugestoes: [
+      { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'pnpm prisma migrate dev:*' }], behavior: 'allow', destination: 'localSettings' },
+    ],
+  }
+  const edicao: Pergunta = {
+    ...base,
+    id: 4,
+    agente: 'general-purpose',
+    ferramenta: 'Edit',
+    entrada: {
+      file_path: 'D:\\loja-web\\src\\pagamento\\pix.ts',
+      old_string: 'const EXPIRA_EM = 10 * MIN',
+      new_string: 'const EXPIRA_EM = 15 * MIN\nconst TENTATIVAS = 3',
+    },
+    sugestoes: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
+  }
+  const plano: Pergunta = {
+    ...base,
+    id: 5,
+    ferramenta: 'ExitPlanMode',
+    entrada: {
+      plan: '## Pix no checkout\n\nTrocar o boleto pelo **Pix** no último passo, sem mexer no carrinho.\n\n1. Gerar o QR Code no `POST /pedidos/:id/pix`\n2. Guardar no Redis por 15 min\n3. Ouvir o webhook do banco e marcar o pedido como pago\n4. Avisar o carrinho e o painel da loja\n\n### Fora do plano\n\n- O estorno, que fica para depois',
+      planFilePath: 'C:\\Users\\voce\\.claude\\plans\\pix.md',
+    },
+  }
+  // Os desenhos das opções (o preview): um esboço de cada tela, para comparar.
+  const desenho: Pergunta = {
+    ...base,
+    id: 6,
+    ferramenta: 'AskUserQuestion',
+    entrada: {
+      questions: [
+        {
+          question: 'Como fica o Pix na tela de pagamento?',
+          header: 'Layout',
+          multiSelect: false,
+          options: [
+            {
+              label: 'Ao lado do resumo',
+              description: 'O QR Code e o total à vista juntos',
+              preview: [
+              "┌──────────────────────────────────────────┐",
+              "│  Pagamento                               │",
+              "├──────────────────────┬───────────────────┤",
+              "│  Resumo do pedido    │   ▄▄▄▄▄▄▄▄▄▄▄     │",
+              "│  2 itens   R$ 89,90  │   █ QR Code █     │",
+              "│  Frete     R$ 12,00  │   ▀▀▀▀▀▀▀▀▀▀▀     │",
+              "│  ────────────────    │                   │",
+              "│  Total    R$ 101,90  │  Expira em 14:59  │",
+              "│                      │ [ Copiar código ] │",
+              "└──────────────────────┴───────────────────┘",
+            ].join('\n'),
+            },
+            {
+              label: 'Em tela cheia',
+              description: 'Só o QR Code, grande',
+              preview: [
+              "┌──────────────────────────────┐",
+              "│         Pague com Pix        │",
+              "│                              │",
+              "│         ▄▄▄▄▄▄▄▄▄▄▄▄         │",
+              "│         █          █         │",
+              "│         █  QR Code █         │",
+              "│         █          █         │",
+              "│         ▀▀▀▀▀▀▀▀▀▀▀▀         │",
+              "│                              │",
+              "│        Expira em 14:59       │",
+              "│    [ Copiar o código Pix ]   │",
+              "└──────────────────────────────┘",
+            ].join('\n'),
+            },
+            {
+              label: 'Só o copia e cola',
+              description: 'No celular, sem o QR Code',
+              preview: [
+              "# No celular, sem o QR",
+              "┌──────────────────────────────┐",
+              "│  Total            R$ 101,90  │",
+              "│                              │",
+              "│  00020126580014br.gov.bcb... │",
+              "│  [ Copiar o código Pix ]     │",
+              "│                              │",
+              "│  Abra o app do banco e cole  │",
+              "└──────────────────────────────┘",
+            ].join('\n'),
+            },
+          ],
+        },
+      ],
+    },
+  }
+  const todas = [escolha, permissao, plano]
+  const porNome: Record<string, Pergunta[]> = {
+    varias: [varias],
+    permissao: [permissao],
+    edicao: [edicao],
+    plano: [plano],
+    desenho: [desenho],
+    todas,
+  }
+  return porNome[qual] ?? [escolha]
 }

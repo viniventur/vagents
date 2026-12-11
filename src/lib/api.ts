@@ -4,11 +4,23 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import type { Snapshot } from '../../shared/model.ts'
 import type { Organizacao } from './organizacao.ts'
+import type { Decisao, Pergunta } from './pergunta.ts'
 
 export type Tema = 'sistema' | 'claro' | 'escuro'
 
 /** esperando: a sessão espera por você · terminou: ela terminou o que estava fazendo. */
 export type TipoDeAviso = 'esperando' | 'terminou'
+
+/** Onde fica o popup da pergunta: a ilha no topo ou o cartão no canto de baixo. */
+export type PosicaoDaPergunta = 'topo' | 'canto'
+
+/** Como está o hook do Claude Code numa conta (src-tauri/src/hook.rs). */
+export interface HookNaConta {
+  conta: string
+  pasta: string
+  instalado: boolean
+  erro?: string
+}
 
 export interface Preferencias {
   tema: Tema
@@ -27,6 +39,9 @@ export interface Preferencias {
   arquivoDoToqueTerminou?: string
   /** Consultar as versões no GitHub para avisar de uma nova (lib/versao.ts). */
   procurarVersao: boolean
+  /** Responder às perguntas e permissões do Claude Code pelo popup (o hook no settings.json de cada conta). */
+  responder: boolean
+  posicaoDaPergunta: PosicaoDaPergunta
   iniciarComWindows: boolean
 }
 
@@ -73,6 +88,22 @@ export const api = {
   /** A sessão que um aviso pediu para abrir (a janela pode ter nascido agora, depois do clique). */
   sessaoPendente: () => invoke<string | null>('sessao_pendente'),
   aoFocarSessao: (f: (chave: string) => void): Promise<UnlistenFn> => listen<string>('focar-sessao', (e) => f(e.payload)),
+  /** Da janela da pergunta: abre a janela principal na sessão, sem fechar a pergunta. */
+  mostrarSessao: (chave: string) => invoke<void>('mostrar_sessao', { chave }),
+  /** Para o popup de aviso: a mesma sessão virou uma pergunta na janela de responder. */
+  aoFecharAviso: (f: (chave: string) => void): Promise<UnlistenFn> => listen<string>('fechar-aviso', (e) => f(e.payload)),
+  /** As perguntas do Claude Code esperando você (a janela da pergunta pede ao abrir). */
+  perguntas: () => invoke<Pergunta[]>('perguntas'),
+  aoMudarPerguntas: (f: (lista: Pergunta[]) => void): Promise<UnlistenFn> =>
+    listen<Pergunta[]>('perguntas', (e) => f(e.payload)),
+  /** A sua resposta (null: deixa a pergunta com o terminal). */
+  responderPergunta: (id: number, decisao: Decisao | null) => invoke<void>('responder_pergunta', { id, decisao }),
+  /** A janela da pergunta do tamanho do cartão. */
+  ajustarPergunta: (largura: number, altura: number) => invoke<void>('ajustar_pergunta', { largura, altura }),
+  /** O "Testar" do responder pelo popup, nos Ajustes. */
+  testarPergunta: () => invoke<void>('testar_pergunta'),
+  /** Como está o hook em cada conta do Claude Code. */
+  estadoDoHook: () => invoke<HookNaConta[]>('estado_do_hook'),
   /** A janela de salvar do Windows. Devolve o nome do arquivo escolhido (null: você cancelou). */
   escolherDestino: (nome: string, formato: 'png' | 'pdf' | 'md' | 'json') => invoke<string | null>('escolher_destino', { nome, formato }),
   /** Grava no arquivo escolhido (vai como corpo cru, sem virar JSON). Devolve o caminho. */

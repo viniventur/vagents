@@ -1,18 +1,30 @@
-//! A casca do vAgents: a janela, a bandeja e os avisos. Quem lê as sessões do Claude Code é a
-//! biblioteca vagents-sessoes (src-tauri/sessoes); aqui uma linha de execução a consulta a cada
-//! segundo e manda o retrato novo para a tela (o evento "retrato") quando algo muda.
+//! A casca do vAgents: a janela, a bandeja, os avisos e as perguntas. Quem lê as sessões do Claude Code é
+//! a biblioteca vagents-sessoes (src-tauri/sessoes); aqui uma linha de execução a consulta a cada
+//! segundo e manda o retrato novo para a tela (o evento "retrato") quando algo muda. As perguntas chegam
+//! do hook do Claude Code pela ponte (ponte.rs, hook.rs) e são respondidas no popup (pergunta.rs).
 
 mod aviso;
 mod avisos;
+mod hook;
 mod janela;
+mod pergunta;
+mod ponte;
 mod preferencias;
 mod salvar;
+
+/// O argumento do `vagents.exe` que o hook do Claude Code roda (main.rs).
+pub const ARGUMENTO_DO_HOOK: &str = hook::ARGUMENTO;
+
+/// O `vagents.exe --responder`: leva o pedido do hook ao app aberto e imprime a resposta.
+pub fn responder_ao_hook() {
+    ponte::responder_ao_hook()
+}
 
 use preferencias::Preferencias;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
@@ -161,11 +173,47 @@ fn definir_preferencias(app: AppHandle, estado: State<Estado>, preferencias: Pre
     let novas = preferencias.preferencias;
     preferencias::gravar(&estado.arquivo("preferencias.json"), &novas)?;
     let tema = novas.tema.clone();
-    *estado.preferencias.lock().unwrap() = novas;
+    let antes = std::mem::replace(&mut *estado.preferencias.lock().unwrap(), novas.clone());
     aplicar_tema(&app, &tema);
     definir_inicio(&app, preferencias.iniciar_com_windows)?;
+    if novas.responder != antes.responder {
+        aplicar_hook(&app, novas.responder);
+    }
+    if novas.posicao_da_pergunta != antes.posicao_da_pergunta {
+        // Reabrir a janela da pergunta cria uma janela: num comando síncrono, isso trava o app (veja abaixo).
+        let app = app.clone();
+        std::thread::spawn(move || pergunta::reabrir(&app));
+    }
     marcar_menu(&app);
     Ok(ler_preferencias(app.clone(), estado))
+}
+
+/// Põe ou tira o hook do Claude Code no settings.json de cada conta (hook.rs). Desligado, as perguntas que
+/// esperavam ficam com o terminal.
+fn aplicar_hook(app: &AppHandle, ligar: bool) -> Vec<hook::NaConta> {
+    let estado = app.state::<Estado>();
+    let contas = estado.contas.lock().unwrap().clone();
+    let Ok(exe) = std::env::current_exe() else {
+        return Vec::new();
+    };
+    let resultado = hook::aplicar(&contas, ligar, &exe);
+    for conta in &resultado {
+        if let Some(erro) = &conta.erro {
+            eprintln!("[vagents] o hook na conta {}: {erro}", conta.conta);
+        }
+    }
+    if !ligar && app.state::<ponte::Pedidos>().esvaziar() {
+        let app = app.clone();
+        std::thread::spawn(move || pergunta::sincronizar(&app));
+    }
+    resultado
+}
+
+/// Como está o hook em cada conta, para os Ajustes.
+#[tauri::command]
+fn estado_do_hook(estado: State<Estado>) -> Vec<hook::NaConta> {
+    let contas = estado.contas.lock().unwrap().clone();
+    std::env::current_exe().map(|exe| hook::conferir(&contas, &exe)).unwrap_or_default()
 }
 
 /// A tela já pintou: hora de mostrar a janela (escondida até aqui para não piscar em branco) e de pôr nela
@@ -265,12 +313,23 @@ async fn fechar_aviso(janela: WebviewWindow) -> Result<(), String> {
 /// O clique no popup: fecha o aviso e abre a janela principal na sessão dele.
 #[tauri::command]
 async fn abrir_sessao(app: AppHandle, janela: WebviewWindow, chave: String) -> Result<(), String> {
-    *app.state::<Estado>().focar.lock().unwrap() = Some(chave.clone());
     let _ = janela.close();
-    janela::mostrar(&app);
+    focar_sessao(&app, chave);
+    Ok(())
+}
+
+/// Da janela da pergunta: abre a janela principal na sessão, sem fechar a pergunta.
+#[tauri::command]
+async fn mostrar_sessao(app: AppHandle, chave: String) -> Result<(), String> {
+    focar_sessao(&app, chave);
+    Ok(())
+}
+
+fn focar_sessao(app: &AppHandle, chave: String) {
+    *app.state::<Estado>().focar.lock().unwrap() = Some(chave.clone());
+    janela::mostrar(app);
     // Com a janela já aberta, ela recebe o evento; recém-criada, ela pede a sessão_pendente ao abrir.
     let _ = app.emit_to(janela::JANELA, "focar-sessao", chave);
-    Ok(())
 }
 
 /// A sessão que um aviso pediu para abrir (e esquece o pedido).
@@ -350,6 +409,10 @@ fn vigiar(app: AppHandle, mut monitor: Monitor, icones: janela::Icones) {
                 *estado.contas.lock().unwrap() = ajustes.accounts.clone();
                 monitor = Monitor::new(ajustes);
                 publicado = false;
+                // Uma conta nova ganha o hook também.
+                if estado.preferencias.lock().unwrap().responder {
+                    aplicar_hook(&app, true);
+                }
             }
         }
         // O primeiro retrato sai mesmo sem mudança (sem sessão nenhuma, o tick não muda nada).
@@ -364,16 +427,27 @@ fn vigiar(app: AppHandle, mut monitor: Monitor, icones: janela::Icones) {
             *estado.retrato.lock().unwrap() = Some(retrato.clone());
             let _ = app.emit("retrato", &retrato);
             janela::atualizar(&app, &retrato, &icones);
+            // As perguntas respondidas no terminal saem antes de decidir os avisos.
+            pergunta::rever(&app, Some(&retrato));
             let p = estado.preferencias.lock().unwrap().clone();
             let organizacao = estado.organizacao.lock().unwrap().clone();
             let nome = |s: &vagents_sessoes::model::SessionView| {
                 preferencias::nome_da_sessao(&organizacao, &s.key).unwrap_or_else(|| s.title.clone())
             };
+            let pedidos = app.state::<ponte::Pedidos>();
             for novo in avisos.novos(&retrato, agora(), nome) {
+                // A sessão que espera numa pergunta da janela de responder não ganha também o aviso.
+                let id_da_sessao = novo.chave.rsplit('|').next().unwrap_or_default();
+                if novo.tipo == avisos::Tipo::Esperando && pedidos.tem_da_sessao(id_da_sessao) {
+                    continue;
+                }
                 if p.avisa(novo.tipo) {
                     aviso::mostrar(&app, &novo, toque_do_aviso(&estado, &p, novo.tipo).as_ref(), false);
                 }
             }
+        } else {
+            // Com uma pergunta esperando o Windows deixar de pedir silêncio, tenta abrir a janela.
+            pergunta::rever(&app, None);
         }
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -389,6 +463,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(aviso::Vagas::default())
         .manage(salvar::Destinos::default())
+        .manage(ponte::Pedidos::default())
         .setup(|app| {
             let pasta = app.path().app_config_dir()?;
             let home = app.path().home_dir()?;
@@ -424,6 +499,23 @@ pub fn run() {
                 janela::criar(app.handle())?;
             }
 
+            // A ponte com o hook do Claude Code: a porta e o token vão para o ponte.json, onde o
+            // `vagents.exe --responder` os acha. Sem ela, o terminal pergunta como sempre.
+            let pasta = app.state::<Estado>().pasta.clone();
+            match ponte::abrir(Arc::new(pergunta::Ponte(app.handle().clone()))) {
+                Ok(endereco) => {
+                    if let Err(erro) = preferencias::gravar(&pasta.join(ponte::ARQUIVO), &endereco) {
+                        eprintln!("[vagents] não deu para gravar o endereço da ponte: {erro}");
+                    }
+                }
+                Err(erro) => eprintln!("[vagents] não deu para abrir a ponte das perguntas: {erro}"),
+            }
+            // Ligado, o hook aponta para este vagents.exe (ele pode ter mudado de pasta numa atualização).
+            if prefs.responder {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || aplicar_hook(&handle, true));
+            }
+
             let handle = app.handle().clone();
             std::thread::Builder::new().name("vigia".into()).spawn(move || vigiar(handle, monitor, icones))?;
             Ok(())
@@ -451,7 +543,13 @@ pub fn run() {
             enviar_toque,
             fechar_aviso,
             abrir_sessao,
+            mostrar_sessao,
             sessao_pendente,
+            estado_do_hook,
+            pergunta::perguntas,
+            pergunta::responder_pergunta,
+            pergunta::ajustar_pergunta,
+            pergunta::testar_pergunta,
             salvar::escolher_destino,
             salvar::gravar_destino,
             salvar::gravar_pdf,

@@ -1,5 +1,5 @@
 //! O que o app guarda na pasta de configuração (%APPDATA%\br.com.viniciusventura.vagents):
-//! - preferencias.json: o tema e os avisos;
+//! - preferencias.json: o tema, os avisos e o responder pelo popup;
 //! - organizacao.json: os grupos e os nomes que você dá às sessões (o formato é da tela, src/organizacao.ts;
 //!   aqui só se lê o nome de cada sessão, para o aviso usar o mesmo nome da tela);
 //! - vagents.config.json: as contas do Claude (lido pela biblioteca de sessões).
@@ -34,6 +34,12 @@ pub struct Preferencias {
     /// Consultar as versões do vAgents no GitHub (a tela faz isso, no máximo a cada 6 h) para mostrar a
     /// pílula de versão nova.
     pub procurar_versao: bool,
+    /// Responder às perguntas e permissões do Claude Code pelo popup (o hook no settings.json de cada
+    /// conta, hook.rs). Desligado até você ligar: ligar mexe no settings.json do Claude Code.
+    pub responder: bool,
+    /// Onde fica o popup da pergunta: "topo" (a ilha, no meio do topo da tela) ou "canto" (embaixo, à
+    /// direita, como os avisos).
+    pub posicao_da_pergunta: String,
 }
 
 impl Default for Preferencias {
@@ -51,6 +57,8 @@ impl Default for Preferencias {
             toque_terminou: "madeira".into(),
             arquivo_do_toque_terminou: None,
             procurar_versao: true,
+            responder: false,
+            posicao_da_pergunta: "topo".into(),
         }
     }
 }
@@ -144,6 +152,9 @@ mod testes {
         let p: Preferencias = serde_json::from_str(r#"{ "tema": "claro", "avisar": false, "som": false }"#).unwrap();
         assert_eq!(p, Preferencias { tema: "claro".into(), avisar: false, som: false, ..Preferencias::default() });
         assert!(p.avisar_terminou && p.som_terminou && p.procurar_versao);
+        // O responder pelo popup só liga quando você liga; a ilha é o lugar padrão.
+        assert!(!p.responder);
+        assert_eq!(p.posicao_da_pergunta, "topo");
         assert_eq!((p.toque(Tipo::Esperando), p.toque(Tipo::Terminou)), ("madeira-dupla", "madeira"));
     }
 

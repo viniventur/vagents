@@ -7,7 +7,7 @@
 **As sessões do Claude Code que estão abertas, numa tela só.**
 
 O que cada sessão está fazendo, quanto falta do plano, a árvore dos subagentes<br>
-e quem está esperando por você, ao vivo, sem caçar terminal.
+e quem está esperando por você, ao vivo, e a resposta num popup, sem caçar terminal.
 
 <br>
 
@@ -49,13 +49,17 @@ spawn), with each agent's current step. When Claude splits the work into tasks, 
 plan: the current stage, how many tasks are done, a bar with one cell per task and what's being done
 now, or every stage with its tasks and times; the agent tree can sit below the header and the plan, or
 to their right, so a long plan doesn't make the card too tall. When a session starts waiting for you, a small popup slides in
-from the corner, with a short chime, without stealing focus. Switch between the map and a tree list
+from the corner, with a short chime, without stealing focus; turn on "Responder pelo popup" and Claude
+Code's questions, permission prompts and plan approvals open in a popup (a Dynamic-Island-like pill at
+the top center, or a card in the corner) that you answer with a click or the 1-9 keys, while the
+terminal keeps working too. Switch between the map and a tree list
 (collapse or expand each item, or everything at once). Group sessions on the fly (drag a card into a
 group, or set a rule per folder), place the cards wherever you like on the map (one click puts them
 back in the automatic layout), give each group and each card a color of your own (any color, or its
 hex), rename them, and name each Claude Code account. Closing the window
-leaves it in the tray at about 8 MB. It only reads the files Claude Code already writes: no
-hooks, no account, no network. Built with Tauri 2, Rust and React; the interface is in Brazilian
+leaves it in the tray at about 8 MB. It reads the files Claude Code already writes; the only hook is
+the popup's PermissionRequest hook, added to each account's settings.json when you turn it on and
+removed when you turn it off. No account, no network. Built with Tauri 2, Rust and React; the interface is in Brazilian
 Portuguese. [Download the latest installer](../../releases/latest).
 
 </details>
@@ -204,12 +208,47 @@ barra de tarefas ganham um ponto magenta enquanto alguém espera, e o título da
 
 <br clear="right">
 
+### Responder sem ir ao terminal
+
+<p align="center">
+  <img src="docs/pergunta.webp" width="49%" alt="A ilha do topo com uma pergunta do Claude Code: onde guardar o QR Code do Pix, com três opções numeradas e a resposta escrita">
+  &nbsp;
+  <img src="docs/permissao.webp" width="44%" alt="O popup no canto pedindo para editar um arquivo, com o que sai e o que entra, e as opções permitir, aceitar as próximas edições e negar">
+</p>
+
+Ligue **Responder pelo popup** nos Ajustes, e o que o Claude Code pergunta abre num popup, para
+responder sem sair do que você está fazendo:
+
+- **As perguntas** (o AskUserQuestion): uma opção ou várias, com a descrição de cada uma, e "Outra
+  resposta…" para escrever a sua. Com duas a quatro perguntas, uma depois da outra. Quando o Claude
+  desenha as opções (um esboço de cada tela, um trecho de código), o desenho da opção sob o mouse, ou
+  escolhida com as setas, aparece ao lado, como no terminal.
+- **As permissões:** o comando, a edição (o que sai e o que entra), o arquivo, a página. Permitir,
+  sempre permitir (as mesmas sugestões do terminal, como "Sempre permitir Bash(npm test) neste
+  projeto"), ou negar dizendo o que fazer em vez disso.
+- **O plano pronto:** o plano em markdown, para aprovar, aprovar aceitando as edições, ou continuar
+  planejando com o que mudar.
+
+Ele abre na **ilha do topo**, escura, no meio da tela, ou **no canto**, como os avisos (você escolhe
+nos Ajustes), sem roubar o foco. As teclas 1 a 9 escolhem, como no terminal; Esc o recolhe numa
+pílula. Com várias esperando, vem uma de cada vez ("1 de 3"), e o nome da sessão no alto abre ela no
+vAgents. O aviso de "esperando você" daquela sessão não vem junto.
+
+O terminal continua valendo: a pergunta aparece nos dois, e a primeira resposta é a que conta. Se você
+respondeu no terminal, ou fechou a sessão, o popup some sozinho; "Responder no terminal" o fecha e deixa
+a pergunta só lá. Com o vAgents fechado, tudo fica como sempre foi.
+
+Por trás, é um hook do Claude Code (o `PermissionRequest`), que o vAgents põe no `settings.json` de
+cada conta quando você liga a opção e tira quando você desliga, sem mexer no resto do arquivo (e com
+uma cópia do arquivo de antes, `settings.json.antes-do-vagents`). O hook só conversa com o vAgents
+desta máquina, em `127.0.0.1`.
+
 ### Organizar na hora
 
-No mapa, arraste o card pelo cabeçalho e solte onde quiser: lado a lado, um embaixo do outro, do jeito
-que fizer sentido para você. Ele fica onde você o deixou, e o card que cresce (porque a sessão criou
-mais subagentes) empurra o vizinho, em vez de ficar por cima dele. **Reorganizar**, no alto, devolve
-todos os cards à organização automática.
+No mapa, arraste o card (de qualquer lugar dele) e solte onde quiser: lado a lado, um embaixo do
+outro, do jeito que fizer sentido para você. Ele fica onde você o deixou, e o card que cresce (porque a
+sessão criou mais subagentes) empurra o vizinho, em vez de ficar por cima dele. **Reorganizar**, no
+alto, devolve todos os cards à organização automática.
 
 ![O card "Relatório de outubro" arrastado para o lado do "Tema escuro do blog"; depois, Reorganizar devolve os dois à organização automática](docs/mover.webp)
 
@@ -269,6 +308,9 @@ para outro programa.
   de cada card muda só aquele card.
 - **Avisos:** o de "esperando você" e o de "terminou", cada um com a sua chave e o seu som (um dos do
   vAgents, nenhum ou um arquivo seu); as sessões encerradas ficam na lista por 1, 3 ou 24 horas.
+- **Responder pelo popup:** ligado ou desligado (vem desligado), na ilha do topo ou no canto, com um
+  "Testar". Se não der para pôr o hook numa conta (um `settings.json` que não é um JSON válido, por
+  exemplo), os Ajustes dizem qual e por quê, e o arquivo fica como estava.
 - **Versão nova:** quando sai uma, uma pílula discreta na barra de cima ("Versão 0.2.0 disponível") abre a
   página dela, com as novidades e o instalador; o x dispensa aquela versão. Dá para desligar a consulta.
 
@@ -362,6 +404,21 @@ monta a lista quando o trabalho tem vários passos.
 </details>
 
 <details>
+<summary><b>O que o "Responder pelo popup" muda no meu Claude Code?</b></summary>
+<br>
+
+Só o `settings.json` de cada conta: entra um grupo em `hooks.PermissionRequest` que chama o próprio
+`vagents.exe --responder`. O resto do arquivo fica como estava, na mesma ordem, e a primeira mudança
+guarda uma cópia, `settings.json.antes-do-vagents`. Desligar a opção tira o grupo. O Claude Code relê o
+arquivo sozinho: vale até para as sessões que já estavam abertas.
+
+Com o vAgents fechado, o hook sai em menos de meio segundo, sem resposta, e a pergunta fica só no
+terminal, como sempre. Se você atualizar o vAgents para outra pasta, ele acerta o caminho no hook na
+próxima abertura.
+
+</details>
+
+<details>
 <summary><b>O popup não apareceu.</b></summary>
 <br>
 
@@ -369,6 +426,11 @@ Confira, nos Ajustes, se o aviso está ligado, e use o "Testar" dele. Com o Wind
 jogo em tela cheia ou com a tela bloqueada, o aviso fica quieto de propósito. Uma janela que você mesmo
 abriu no terminal (como o `/config`) também não avisa. O de "terminou" não vem para um trabalho de menos
 de 15 s, nem enquanto algum subagente da sessão ainda roda.
+
+O popup da pergunta segue a mesma regra: numa apresentação, em tela cheia ou com a tela bloqueada, a
+pergunta espera, e ele abre quando o Windows voltar a aceitar avisos (se você não respondeu no terminal
+antes). Ele só vem nas sessões abertas depois de ligar a opção? Não: o Claude Code relê o hook em todas.
+Mas uma pergunta que já estava na tela antes de ligar fica só no terminal.
 
 </details>
 
@@ -380,15 +442,21 @@ de 15 s, nem enquanto algum subagente da sessão ainda roda.
   desliga nos Ajustes ("Avisar quando sair uma versão nova"). Um link (como o do site do autor) abre no
   seu navegador, nunca dentro do app.
 - **Ele só lê.** Os históricos do Claude Code têm tudo o que você conversou com ele; o vAgents os lê
-  para montar a tela e não escreve neles nem os copia para lugar nenhum.
+  para montar a tela e não escreve neles nem os copia para lugar nenhum. A única escrita na pasta do
+  Claude Code é o hook do "Responder pelo popup", no `settings.json`, quando você liga a opção.
+- **A ponte do popup só escuta em `127.0.0.1`**, numa porta que muda a cada abertura e com um token
+  novo, guardados no `ponte.json` da pasta do app: um pedido sem o token não é atendido, e nada chega
+  de outra máquina.
 - **A interface é fechada**: só conversa com o núcleo pelo IPC do Tauri, a política de conteúdo (CSP) só
   aceita o que vem do próprio app (e, de fora, só a API do GitHub) e a janela não navega para fora dele.
 - **"Abrir com o Windows"** grava a entrada de sempre em `HKCU\...\Run`, e só quando você liga.
 
 ### De onde vêm os dados
 
-Nada de hooks: o vAgents lê, a cada segundo, o que o Claude Code já grava. A única configuração é a do
-plano, que precisa das ferramentas de tarefas ligadas ([O plano de cada sessão](#o-plano-de-cada-sessão)).
+Para a tela, nada de hooks: o vAgents lê, a cada segundo, o que o Claude Code já grava. A única
+configuração é a do plano, que precisa das ferramentas de tarefas ligadas
+([O plano de cada sessão](#o-plano-de-cada-sessão)). O hook só entra com o
+[Responder pelo popup](#responder-sem-ir-ao-terminal), e só para as perguntas.
 
 | Arquivo | O que dá |
 | --- | --- |
@@ -426,7 +494,9 @@ pnpm test:rust    # a leitura das sessões (src-tauri/sessoes) e a casca
 Com o DevTools remoto do WebView2, dá para inspecionar e dirigir o app em `http://127.0.0.1:9333` (pelo
 `edge://inspect` ou pelo protocolo do DevTools), com as suas sessões reais. Em `pnpm dev`, `?aviso` na
 URL mostra o popup de exemplo, e `?aviso=terminou`, o de uma sessão que terminou; `?versao-nova`
-mostra a pílula de versão nova.
+mostra a pílula de versão nova. `?pergunta` mostra a janela da pergunta com uma de exemplo, e
+`?pergunta=varias`, `=permissao`, `=edicao`, `=plano`, `=desenho` ou `=todas`, as outras;
+`&posicao=canto` a põe no canto, e `&recolhida`, a pílula.
 
 ```sh
 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 pnpm app
@@ -450,7 +520,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.6.0 src-tauri/target/release/bundle/nsis/vAgents_0.6.0_x64-setup.exe --title "vAgents 0.6.0" --notes-file docs/release-0.6.0.md
+gh release create v0.7.0 src-tauri/target/release/bundle/nsis/vAgents_0.7.0_x64-setup.exe --title "vAgents 0.7.0" --notes-file docs/release-0.7.0.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.
@@ -479,6 +549,9 @@ src-tauri/src/
   janela.rs          a bandeja, o ponto de "esperando você" e a janela que é criada e destruída
   aviso.rs           o popup, os toques (sintetizados na hora, ou o seu arquivo) e o "não incomodar"
   avisos.rs          quando avisar (a sessão que passou a esperar ou que terminou, sem rajadas)
+  hook.rs            o hook PermissionRequest no settings.json de cada conta: pôr, tirar e conferir
+  ponte.rs           a ponte (TCP em 127.0.0.1, com token) e o vagents.exe --responder que o hook chama
+  pergunta.rs        a fila das perguntas e a janela delas, na ilha do topo ou no canto
 src/
   layout.ts          as caixas, as árvores, os grupos, o "pente" das ligações e os cards arrumados à mão
   lib/lista.ts       a lista: as linhas, o recolher e o expandir
@@ -489,6 +562,9 @@ src/
   nodes.tsx, App.tsx a tela; Lista.tsx, a lista; SeletorDeCor.tsx, o seletor de cor
   Plano.tsx          o plano no painel e no documento do "Salvar como"
   Aviso.tsx          o popup; ContasDoClaude.tsx, as contas
+  Pergunta.tsx       a janela da pergunta: as escolhas, a permissão e o plano
+  lib/pergunta.ts    o que cada pergunta pede e a resposta que volta ao Claude Code
+  lib/markdown.ts    o markdown do plano, sem biblioteca
   demo.ts            as sessões de exemplo do pnpm dev
 ```
 
