@@ -21,6 +21,13 @@ export interface Posicao {
   grupo: string
 }
 
+/**
+ * Onde a árvore dos agentes fica no card: embaixo do cabeçalho e do plano, ou à direita deles (o card
+ * fica mais largo e bem mais baixo quando o plano é comprido).
+ */
+export type LugarDosAgentes = 'embaixo' | 'direita'
+export const LUGARES_DOS_AGENTES: readonly LugarDosAgentes[] = ['embaixo', 'direita']
+
 export interface AjusteDaSessao {
   /** O grupo escolhido; "" quer dizer "sem grupo" de propósito (vale mais que a regra da pasta). */
   grupo?: string
@@ -30,6 +37,8 @@ export interface AjusteDaSessao {
   posicao?: Posicao
   /** A cor do card ("#rrggbb"); sem ela, a de sempre. A faixa do estado, no alto do card, não muda. */
   cor?: string
+  /** Onde ficam os agentes neste card, quando você mudou pelo botão dele; sem isso, vale o padrão dos Ajustes. */
+  agentes?: LugarDosAgentes
 }
 
 export interface Organizacao {
@@ -68,6 +77,7 @@ export function normalizar(bruto: unknown): Organizacao {
       }
       const cor = typeof v?.cor === 'string' ? normalizarHex(v.cor) : null
       if (cor) ajuste.cor = cor
+      if (LUGARES_DOS_AGENTES.includes(v?.agentes as LugarDosAgentes)) ajuste.agentes = v.agentes as LugarDosAgentes
       if (Object.keys(ajuste).length) sessoes[chave] = ajuste
     }
   }
@@ -141,6 +151,25 @@ export function definirCorDaSessao(org: Organizacao, chave: string, cor: string 
 /** A cor que você deu ao card da sessão, se deu. */
 export function corDaSessao(org: Organizacao, chave: string): string | null {
   return org.sessoes[chave]?.cor ?? null
+}
+
+/** Onde ficam os agentes no card da sessão: a escolha dele, senão o padrão dos Ajustes. */
+export function lugarDosAgentes(org: Organizacao, chave: string, padrao: LugarDosAgentes): LugarDosAgentes {
+  return org.sessoes[chave]?.agentes ?? padrao
+}
+
+/**
+ * O botão do card: os agentes vão para o outro lado. A escolha só fica guardada quando difere do padrão,
+ * então o card que volta ao padrão passa a seguir os Ajustes de novo.
+ */
+export function alternarLugarDosAgentes(org: Organizacao, chave: string, padrao: LugarDosAgentes): Organizacao {
+  const novo: LugarDosAgentes = lugarDosAgentes(org, chave, padrao) === 'embaixo' ? 'direita' : 'embaixo'
+  const { agentes: _antigo, ...resto } = org.sessoes[chave] ?? {}
+  const ajuste: AjusteDaSessao = novo === padrao ? resto : { ...resto, agentes: novo }
+  const sessoes = { ...org.sessoes }
+  if (Object.keys(ajuste).length) sessoes[chave] = ajuste
+  else delete sessoes[chave]
+  return { ...org, sessoes }
 }
 
 /** Some com o grupo; as sessões dele voltam para "sem grupo" (no automático) e as regras de pasta dele somem. */

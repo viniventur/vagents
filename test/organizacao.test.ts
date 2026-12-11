@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   VAZIA,
+  alternarLugarDosAgentes,
   apagarGrupo,
   alternarRecolhido,
   criarGrupo,
   definirRegraDePasta,
   grupoDaSessao,
+  lugarDosAgentes,
   moverGrupo,
   moverSessao,
   nomeDaSessao,
@@ -90,5 +92,25 @@ describe('organização', () => {
       sessoes: { s1: { grupo: 'a', nome: 'x' }, s3: { grupo: '' } },
       pastas: { 'D:\\x': 'a' },
     })
+  })
+
+  it('o botão do card leva os agentes para o outro lado, e só guarda a escolha que difere do padrão', () => {
+    let org = renomearSessao(VAZIA, 's1', 'Meu nome')
+    expect(lugarDosAgentes(org, 's1', 'embaixo')).toBe('embaixo')
+    org = alternarLugarDosAgentes(org, 's1', 'embaixo')
+    expect(org.sessoes.s1).toEqual({ nome: 'Meu nome', agentes: 'direita' })
+    expect(lugarDosAgentes(org, 's1', 'embaixo')).toBe('direita')
+    // Mudar o padrão não mexe no card que você mudou à mão.
+    expect(lugarDosAgentes(org, 's1', 'direita')).toBe('direita')
+    // De volta ao padrão, o card volta a seguir os Ajustes (e a sessão sem mais nada some do arquivo).
+    org = alternarLugarDosAgentes(org, 's1', 'embaixo')
+    expect(org.sessoes.s1).toEqual({ nome: 'Meu nome' })
+    expect(alternarLugarDosAgentes(VAZIA, 's2', 'direita').sessoes.s2).toEqual({ agentes: 'embaixo' })
+    expect(alternarLugarDosAgentes(alternarLugarDosAgentes(VAZIA, 's2', 'direita'), 's2', 'direita').sessoes).toEqual({})
+  })
+
+  it('lê onde ficam os agentes de cada card, e ignora o que não reconhece', () => {
+    const lido = normalizar({ grupos: [], sessoes: { s1: { agentes: 'direita' }, s2: { agentes: 'esquerda' } }, pastas: {} })
+    expect(lido.sessoes).toEqual({ s1: { agentes: 'direita' } })
   })
 })

@@ -1,5 +1,17 @@
 import { Handle, Position, type NodeProps, type NodeTypes } from '@xyflow/react'
-import { CaretDown, CaretRight, CaretUp, Check, CheckCircle, Palette, PencilSimple, Trash, X } from '@phosphor-icons/react'
+import {
+  CaretDown,
+  CaretRight,
+  CaretUp,
+  Check,
+  CheckCircle,
+  Palette,
+  PencilSimple,
+  SquareSplitHorizontal,
+  SquareSplitVertical,
+  Trash,
+  X,
+} from '@phosphor-icons/react'
 import { createContext, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import type { PlanView, SessionView, TaskStatus } from '../shared/model.ts'
 import { NowContext } from './hooks.ts'
@@ -15,7 +27,7 @@ import {
   type SessionFlowNode,
   type StatusCounts,
 } from './layout.ts'
-import type { Grupo } from './lib/organizacao.ts'
+import type { Grupo, LugarDosAgentes } from './lib/organizacao.ts'
 import {
   agoraDoPlano,
   dicaDoPlano,
@@ -44,6 +56,8 @@ export interface Acoes {
   escolherCor: (alvo: AlvoDaCor, botao: HTMLElement, peloTeclado: boolean) => void
   /** Abre o painel da sessão no plano dela. */
   verPlano: (chave: string) => void
+  /** Leva os agentes do card para o outro lado: de embaixo do cabeçalho para a direita, ou de volta. */
+  alternarAgentes: (chave: string) => void
 }
 
 export const AcoesContext = createContext<Acoes | null>(null)
@@ -91,6 +105,32 @@ export function BotaoDeCor({
       }}
     >
       {!cor && <Palette aria-hidden />}
+    </button>
+  )
+}
+
+/**
+ * O botão do card que leva a árvore dos agentes para o outro lado: para a direita do cabeçalho e do plano
+ * (o card fica mais largo e mais baixo) ou de volta para baixo deles. O ícone mostra para onde ela vai.
+ * Como o da cor, não arrasta o card nem abre o painel.
+ */
+function BotaoDosAgentes({ lugar, aoClicar }: { lugar: LugarDosAgentes; aoClicar: () => void }) {
+  const rotulo = lugar === 'embaixo' ? 'Pôr os agentes à direita' : 'Pôr os agentes embaixo'
+  return (
+    <button
+      type="button"
+      className="lado-botao nodrag nopan"
+      aria-label={rotulo}
+      title={rotulo}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.preventDefault()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        aoClicar()
+      }}
+    >
+      {lugar === 'embaixo' ? <SquareSplitHorizontal aria-hidden /> : <SquareSplitVertical aria-hidden />}
     </button>
   )
 }
@@ -176,64 +216,70 @@ const SessionNode = memo(function SessionNode({ data }: NodeProps<SessionFlowNod
   const s = data.session
   return (
     <div
-      className={cls('sessao', `is-${s.status}`, data.selected && 'is-selected', data.cor && 'tem-cor')}
+      className={cls('sessao', `is-${s.status}`, `agentes-${data.agentes}`, data.selected && 'is-selected', data.cor && 'tem-cor')}
       style={data.cor ? ({ '--cor-cartao': data.cor } as CSSProperties) : undefined}
     >
-      <header
-        className="sessao-cabeca nopan"
-        onPointerDown={(e) => {
-          if (e.button === 0 && !editando) acoes.iniciarArraste(s, data.nome, e)
-        }}
-        title="Arraste para mudar o card de lugar, ou para outro grupo"
-      >
-        <div className="sessao-meta">
-          <Selo status={s.status} />
-          {/* Onde ela roda: no card estreito, desce para uma linha só dela (index.css). */}
-          <span className="sessao-onde">
-            <span className="sessao-projeto" title={s.cwd}>
-              {s.project}
+      {/* O cabeçalho e o plano. Com os agentes à direita, numa coluna da largura do layout (SIZE.coluna). */}
+      <div className="sessao-coluna" style={data.agentes === 'direita' ? { width: SIZE.coluna } : undefined}>
+        <header
+          className="sessao-cabeca nopan"
+          onPointerDown={(e) => {
+            if (e.button === 0 && !editando) acoes.iniciarArraste(s, data.nome, e)
+          }}
+          title="Arraste para mudar o card de lugar, ou para outro grupo"
+        >
+          <div className="sessao-meta">
+            <Selo status={s.status} />
+            {/* Onde ela roda: no card estreito, desce para uma linha só dela (index.css). */}
+            <span className="sessao-onde">
+              <span className="sessao-projeto" title={s.cwd}>
+                {s.project}
+              </span>
+              {s.gitBranch && s.gitBranch !== 'HEAD' && (
+                <span className="sessao-rotulo" title={`Branch: ${s.gitBranch}`}>
+                  {s.gitBranch}
+                </span>
+              )}
+              {data.multiConfig && (
+                <span className="sessao-rotulo" title={`Conta: ${s.account}`}>
+                  {s.account}
+                </span>
+              )}
             </span>
-            {s.gitBranch && s.gitBranch !== 'HEAD' && (
-              <span className="sessao-rotulo" title={`Branch: ${s.gitBranch}`}>
-                {s.gitBranch}
-              </span>
-            )}
-            {data.multiConfig && (
-              <span className="sessao-rotulo" title={`Conta: ${s.account}`}>
-                {s.account}
-              </span>
-            )}
-          </span>
-          <span className="sessao-idade">{idadeDaSessao(s, now)}</span>
-          <BotaoDeCor
-            cor={data.cor}
-            rotulo="Cor do card"
-            className="cor-botao-cartao"
-            aoClicar={(botao, peloTeclado) => acoes.escolherCor({ tipo: 'sessao', chave: s.key }, botao, peloTeclado)}
-          />
-        </div>
-        <h2 className="sessao-titulo">
-          <TextoEditavel
-            className="block truncate"
-            valor={data.nome}
-            editando={editando}
-            aoComecar={() => setEditando(true)}
-            aoTerminar={(novo) => {
-              setEditando(false)
-              if (novo !== null && novo.trim() !== data.nome) acoes.renomearSessao(s.key, novo.trim() === s.title ? '' : novo)
-            }}
-          />
-        </h2>
-        {s.lastPrompt ? (
-          <p className="sessao-desc" title={s.lastPrompt}>
-            {s.lastPrompt}
-          </p>
-        ) : (
-          <p className="sessao-desc is-vazia">Sem pedido registrado ainda.</p>
-        )}
-      </header>
-      {s.plan && data.plano === 'resumido' && <PlanoNoCartao sessao={s} plano={s.plan} />}
-      {s.plan && data.plano === 'completo' && <PlanoCompletoNoCartao sessao={s} plano={s.plan} />}
+            <span className="sessao-idade">{idadeDaSessao(s, now)}</span>
+            <span className="sessao-botoes">
+              <BotaoDosAgentes lugar={data.agentes} aoClicar={() => acoes.alternarAgentes(s.key)} />
+              <BotaoDeCor
+                cor={data.cor}
+                rotulo="Cor do card"
+                className="cor-botao-cartao"
+                aoClicar={(botao, peloTeclado) => acoes.escolherCor({ tipo: 'sessao', chave: s.key }, botao, peloTeclado)}
+              />
+            </span>
+          </div>
+          <h2 className="sessao-titulo">
+            <TextoEditavel
+              className="block truncate"
+              valor={data.nome}
+              editando={editando}
+              aoComecar={() => setEditando(true)}
+              aoTerminar={(novo) => {
+                setEditando(false)
+                if (novo !== null && novo.trim() !== data.nome) acoes.renomearSessao(s.key, novo.trim() === s.title ? '' : novo)
+              }}
+            />
+          </h2>
+          {s.lastPrompt ? (
+            <p className="sessao-desc" title={s.lastPrompt}>
+              {s.lastPrompt}
+            </p>
+          ) : (
+            <p className="sessao-desc is-vazia">Sem pedido registrado ainda.</p>
+          )}
+        </header>
+        {s.plan && data.plano === 'resumido' && <PlanoNoCartao sessao={s} plano={s.plan} />}
+        {s.plan && data.plano === 'completo' && <PlanoCompletoNoCartao sessao={s} plano={s.plan} />}
+      </div>
     </div>
   )
 }, soOData)

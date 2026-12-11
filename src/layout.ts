@@ -1,6 +1,16 @@
 import type { Edge, Node } from '@xyflow/react'
 import type { AgentStatus, AgentView, SessionStatus, SessionView, Snapshot } from '../shared/model.ts'
-import { VAZIA, corDaSessao, grupoDaSessao, nomeDaSessao, posicaoDaSessao, type Grupo, type Organizacao } from './lib/organizacao.ts'
+import {
+  VAZIA,
+  corDaSessao,
+  grupoDaSessao,
+  lugarDosAgentes,
+  nomeDaSessao,
+  posicaoDaSessao,
+  type Grupo,
+  type LugarDosAgentes,
+  type Organizacao,
+} from './lib/organizacao.ts'
 import { resumirPlano, tempoDaEtapa, type ModoDoPlano } from './lib/plano.ts'
 
 /** Medidas fixas (em pixels do canvas) usadas no layout e nos componentes. */
@@ -32,6 +42,12 @@ export const SIZE = {
   /** A faixa acima das colunas por onde passa o barramento, quando há mais de uma coluna. */
   bus: 28,
   minSessionW: 400,
+  /** Com os agentes à direita: a coluna do cabeçalho e do plano, com o respiro dela. */
+  coluna: 440,
+  /** Com os agentes à direita: entre a coluna e a árvore. */
+  gapColuna: 16,
+  /** Com os agentes à direita: embaixo do plano (ou do cabeçalho), quando a coluna é mais alta que a árvore. */
+  fimDaColuna: 16,
   gapSession: 48,
   /** Concluídos que continuam à mostra antes de recolher o resto. */
   recentDone: 3,
@@ -73,6 +89,8 @@ export type SessionNodeData = {
   cor: string | null
   /** Como o card mostra o plano (os Ajustes). */
   plano: ModoDoPlano
+  /** Onde fica a árvore dos agentes: embaixo do cabeçalho e do plano, ou à direita deles. */
+  agentes: LugarDosAgentes
 }
 
 /** Quantas sessões de cada estado. */
@@ -119,6 +137,8 @@ export interface GraphOptions {
   editandoGrupo?: string | null
   /** Como o card mostra o plano (os Ajustes); sem isso, resumido. */
   plano?: ModoDoPlano
+  /** Onde ficam os agentes nos cards que você não mudou pelo botão (os Ajustes); sem isso, embaixo. */
+  agentes?: LugarDosAgentes
 }
 
 /** O alvo "sem grupo" do arraste. */
@@ -182,6 +202,33 @@ export function alturaDoPlano(s: SessionView, modo: ModoDoPlano = 'resumido'): n
 /** O cabeçalho do card mais o plano, se houver: a árvore dos agentes começa embaixo disso. */
 export function alturaDaCabeca(s: SessionView, modo: ModoDoPlano = 'resumido'): number {
   return SIZE.head + alturaDoPlano(s, modo)
+}
+
+/**
+ * O tamanho do card e o canto da árvore dos agentes dentro dele (`arvore`, a partir do canto do card), dada
+ * a medida da árvore. Embaixo, a árvore começa depois do cabeçalho e do plano. À direita, o cabeçalho e o
+ * plano ficam numa coluna de largura fixa (SIZE.coluna), a árvore começa no alto, ao lado dela, e o card tem
+ * a altura da mais alta das duas.
+ */
+export function medidasDoCard(
+  s: SessionView,
+  arvore: { w: number; h: number },
+  plano: ModoDoPlano = 'resumido',
+  lugar: LugarDosAgentes = 'embaixo',
+): { w: number; h: number; arvore: { x: number; y: number } } {
+  const cabeca = alturaDaCabeca(s, plano)
+  if (lugar === 'direita') {
+    return {
+      w: SIZE.coluna + SIZE.gapColuna + arvore.w + SIZE.pad,
+      h: Math.max(cabeca + SIZE.fimDaColuna, arvore.h + 2 * SIZE.pad),
+      arvore: { x: SIZE.coluna + SIZE.gapColuna, y: SIZE.pad },
+    }
+  }
+  return {
+    w: Math.max(SIZE.minSessionW, arvore.w + 2 * SIZE.pad),
+    h: cabeca + arvore.h + SIZE.pad,
+    arvore: { x: SIZE.pad, y: cabeca },
+  }
 }
 
 export const sessionNodeId = (key: string) => `s:${key}`
@@ -459,10 +506,9 @@ export function buildGraph(snapshot: Snapshot, opts: GraphOptions): Graph {
   const boxes: Box[] = sessions.map((s) => {
     const tree = sessionTree(s, opts, lookup)
     const memo = new Map<Item, Measure>()
-    const m = measure(tree, memo)
-    const w = Math.max(SIZE.minSessionW, m.w + 2 * SIZE.pad)
-    const h = alturaDaCabeca(s, plano) + m.h + SIZE.pad
-    return { s, tree, memo, w, h, ended: s.status === 'ended' }
+    const lugar = lugarDosAgentes(org, s.key, opts.agentes ?? 'embaixo')
+    const { w, h, arvore } = medidasDoCard(s, measure(tree, memo), plano, lugar)
+    return { s, tree, memo, w, h, lugar, arvore, ended: s.status === 'ended' }
   })
 
   // A largura das prateleiras: perto da proporção da tela, para o enquadramento não ficar minúsculo.
@@ -493,12 +539,13 @@ export function buildGraph(snapshot: Snapshot, opts: GraphOptions): Graph {
         multiConfig,
         cor: corDaSessao(org, box.s.key),
         plano,
+        agentes: box.lugar,
       },
       width: box.w,
       height: box.h,
       zIndex: 1,
     })
-    place(box.tree, x + SIZE.pad, y + alturaDaCabeca(box.s, plano), box.memo, nodes, edges)
+    place(box.tree, x + box.arvore.x, y + box.arvore.y, box.memo, nodes, edges)
     caixas.set(box.s.key, { grupo, x, y, w: box.w, h: box.h })
     porSessao.set(box.s.key, { nodes: nodes.slice(n0).map((n) => n.id), edges: edges.slice(e0).map((e) => e.id) })
   }
@@ -725,6 +772,9 @@ interface Box {
   memo: Map<Item, Measure>
   w: number
   h: number
+  lugar: LugarDosAgentes
+  /** O canto da árvore dos agentes, a partir do canto do card. */
+  arvore: { x: number; y: number }
   ended: boolean
 }
 

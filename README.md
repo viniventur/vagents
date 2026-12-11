@@ -47,7 +47,8 @@ one screen. Each session is a card with its topic, your last request and its sta
 for you, waiting on a background shell, idle or ended), plus the tree from the main agent down to its subagents (and the ones they
 spawn), with each agent's current step. When Claude splits the work into tasks, the card also shows the
 plan: the current stage, how many tasks are done, a bar with one cell per task and what's being done
-now, or every stage with its tasks and times. When a session starts waiting for you, a small popup slides in
+now, or every stage with its tasks and times; the agent tree can sit below the header and the plan, or
+to their right, so a long plan doesn't make the card too tall. When a session starts waiting for you, a small popup slides in
 from the corner, with a short chime, without stealing focus. Switch between the map and a tree list
 (collapse or expand each item, or everything at once). Group sessions on the fly (drag a card into a
 group, or set a rule per folder), place the cards wherever you like on the map (one click puts them
@@ -78,7 +79,7 @@ e quem precisa de você agora.
 
 - **Sistema:** Windows 10 ou 11, de 64 bits. O WebView2 já vem no Windows 11; no 10, o instalador o
   baixa se faltar.
-- **Claude Code:** 2.1 ou mais novo (testado no 2.1.341). O vAgents só lê os arquivos que ele grava;
+- **Claude Code:** 2.1 ou mais novo (testado no 2.1.345). O vAgents só lê os arquivos que ele grava;
   veja [De onde vêm os dados](#de-onde-vêm-os-dados).
 - **Atualizar:** quando sai uma versão nova, a barra de cima avisa. Baixe e rode o instalador novo: os
   grupos, os nomes e as preferências ficam.
@@ -149,6 +150,11 @@ tarefas dela, quanto cada uma levou e de que horas a que horas foi cada etapa. A
 Nos Ajustes, **Mostrar o plano** liga e desliga tudo isso, e **No mapa** escolhe como o card o mostra:
 **resumido**, com a barra, ou **completo**, com cada etapa, as tarefas e os horários dentro do card, como
 no painel (a árvore dos subagentes começa logo embaixo).
+
+Com o plano comprido, o card fica alto. O botão ao lado da paleta, no canto do card (aparece quando o
+mouse passa por ele), leva a árvore dos subagentes para a **direita** do cabeçalho e do plano: o card
+fica mais largo e bem mais baixo. O mesmo botão a traz de volta para baixo. Cada card guarda a sua
+escolha, e **Agentes no card do mapa**, nos Ajustes, escolhe o padrão dos outros.
 
 ![Uma sessão rodando com o plano completo no card: 2 de 6 tarefas feitas, a Etapa 1 (Preparar) concluída em 8 minutos, a Etapa 2 (Migrar) em andamento desde 18:46 e a Etapa 3 (Conferir) por fazer; embaixo, a árvore dos subagentes, com um Workflow de três revisões](docs/plano.webp)
 
@@ -259,6 +265,8 @@ para outro programa.
   comando que abre o Claude nela.
 - **Tema:** claro ou escuro, no botão do sol e da lua; nos Ajustes, também "Como o Windows".
 - **Plano:** ligado ou desligado e, no mapa, resumido (a barra) ou completo (as etapas e as tarefas).
+- **Agentes no card:** embaixo do cabeçalho e do plano, ou à direita deles. É o padrão; o botão no canto
+  de cada card muda só aquele card.
 - **Avisos:** o de "esperando você" e o de "terminou", cada um com a sua chave e o seu som (um dos do
   vAgents, nenhum ou um arquivo seu); as sessões encerradas ficam na lista por 1, 3 ou 24 horas.
 - **Versão nova:** quando sai uma, uma pílula discreta na barra de cima ("Versão 0.2.0 disponível") abre a
@@ -442,7 +450,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.5.1 src-tauri/target/release/bundle/nsis/vAgents_0.5.1_x64-setup.exe --title "vAgents 0.5.1" --notes-file docs/release-0.5.1.md
+gh release create v0.6.0 src-tauri/target/release/bundle/nsis/vAgents_0.6.0_x64-setup.exe --title "vAgents 0.6.0" --notes-file docs/release-0.6.0.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.

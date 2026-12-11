@@ -10,11 +10,12 @@ import {
   buildGraph,
   collapse,
   countAgents,
+  medidasDoCard,
   perColumn,
   porRecencia,
   roundedPath,
 } from '../src/layout.ts'
-import { VAZIA, alternarRecolhido, criarGrupo, moverSessao } from '../src/lib/organizacao.ts'
+import { VAZIA, alternarLugarDosAgentes, alternarRecolhido, criarGrupo, moverSessao } from '../src/lib/organizacao.ts'
 import type { ModoDoPlano } from '../src/lib/plano.ts'
 
 const agent = (id: string, status: AgentView['status'], updatedAt: number, parentId: string | null = null): AgentView => ({
@@ -174,6 +175,54 @@ describe('buildGraph', () => {
     expect((no('completo', 's:p').height ?? 0) - (no('oculto', 's:p').height ?? 0)).toBe(completo)
     expect(no('completo', 's:p').data).toMatchObject({ plano: 'completo' })
     expect(no('oculto', 's:p').data).toMatchObject({ plano: 'oculto' })
+  })
+
+  it('com os agentes à direita, a árvore começa no alto, ao lado do cabeçalho e do plano, e o card fica mais baixo', () => {
+    const plano: PlanView = {
+      stages: [{ number: 1, name: 'Fazer', tasks: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, title: `T${i}`, status: 'pending' as const })) }],
+      updatedAt: 0,
+    }
+    const s: SessionView = { ...session('p', 'running', [agent('x', 'running', 1), agent('y', 'done', 2)]), plan: plano }
+    const no = (o: Parameters<typeof buildGraph>[1], id: string) => buildGraph(snap([s]), o).nodes.find((n) => n.id === id)!
+    const embaixo = { ...opts, plano: 'completo' as const }
+    const direita = { ...embaixo, agentes: 'direita' as const }
+    const cabeca = alturaDaCabeca(s, 'completo')
+
+    // Embaixo (o padrão): a árvore depois do cabeçalho e do plano.
+    expect(no(embaixo, 'm:p').position.x).toBe(SIZE.pad)
+    expect(no(embaixo, 'm:p').position.y).toBeGreaterThanOrEqual(cabeca)
+    expect(no(embaixo, 's:p').data).toMatchObject({ agentes: 'embaixo' })
+
+    // À direita: a árvore começa no alto, depois da coluna, e o card tem a altura da mais alta das duas.
+    const m = no(direita, 'm:p')
+    const card = no(direita, 's:p')
+    expect(card.data).toMatchObject({ agentes: 'direita' })
+    expect(m.position.x).toBe(SIZE.coluna + SIZE.gapColuna)
+    expect(m.position.y).toBeLessThan(cabeca)
+    expect(no(direita, 'a:p:x').position.x).toBe(SIZE.coluna + SIZE.gapColuna + SIZE.mainW + SIZE.gapX)
+    expect(card.width).toBe(SIZE.coluna + SIZE.gapColuna + SIZE.mainW + SIZE.gapX + SIZE.agentW + SIZE.pad)
+    expect(card.height).toBe(cabeca + SIZE.fimDaColuna)
+    expect(card.height!).toBeLessThan(no(embaixo, 's:p').height!)
+
+    // A escolha do card (o botão dele) vale mais que o padrão dos Ajustes.
+    const org = alternarLugarDosAgentes(VAZIA, 'p', 'direita')
+    expect(no({ ...direita, organizacao: org }, 's:p').data).toMatchObject({ agentes: 'embaixo' })
+    expect(no({ ...direita, organizacao: org }, 'm:p').position.x).toBe(SIZE.pad)
+  })
+
+  it('à direita, sem plano, a árvore alta manda na altura do card', () => {
+    const s = session('q', 'running', Array.from({ length: 4 }, (_, i) => agent(`a${i}`, 'running', i)))
+    const arvore = { w: 700, h: 500 }
+    expect(medidasDoCard(s, arvore, 'oculto', 'direita')).toEqual({
+      w: SIZE.coluna + SIZE.gapColuna + 700 + SIZE.pad,
+      h: 500 + 2 * SIZE.pad,
+      arvore: { x: SIZE.coluna + SIZE.gapColuna, y: SIZE.pad },
+    })
+    expect(medidasDoCard(s, arvore, 'oculto', 'embaixo')).toEqual({
+      w: 700 + 2 * SIZE.pad,
+      h: SIZE.head + 500 + SIZE.pad,
+      arvore: { x: SIZE.pad, y: SIZE.head },
+    })
   })
 
   it('com muitos filhos, as colunas crescem para o bloco não virar uma faixa', () => {

@@ -566,6 +566,10 @@ body,
   top: calc(100% + 6px);
   right: 0;
   width: 350px;
+  /* Numa janela baixa, os Ajustes rolam em vez de passar da borda de baixo. */
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px 16px;
   background: var(--sessao);
   border-radius: var(--radius-lg);
@@ -832,7 +836,6 @@ body,
 /* ---------- A sessão ---------- */
 
 .sessao {
-  container: sessao / inline-size;
   width: 100%;
   height: 100%;
   background: var(--sessao);
@@ -880,6 +883,12 @@ body,
 }
 .react-flow__node.is-arrastando .sessao-cabeca {
   cursor: grabbing;
+}
+
+/* O cabeçalho e o plano. Com os agentes embaixo, ocupa o card todo; à direita, a largura do layout
+   (SIZE.coluna), e a árvore fica ao lado. As regras do card estreito medem esta coluna, não o card. */
+.sessao-coluna {
+  container: sessao / inline-size;
 }
 
 .sessao-cabeca {
@@ -981,7 +990,7 @@ body,
     justify-self: end;
     margin-left: 0;
   }
-  .cor-botao-cartao {
+  .sessao-botoes {
     grid-row: 1;
     grid-column: 3;
   }
@@ -1545,16 +1554,46 @@ svg.tarefa-marca.is-done {
   outline: 2px solid var(--color-ciano);
   outline-offset: 2px;
 }
-/* No card do mapa, só aparece quando o mouse passa por ele (ou com o foco do teclado). */
-.cor-botao-cartao {
+/* No card do mapa, só aparecem quando o mouse passa por ele (ou com o foco do teclado): a cor e o lado dos
+   agentes. */
+.sessao-botoes {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cor-botao-cartao,
+.lado-botao {
   width: 18px;
   height: 18px;
   opacity: 0;
   transition: opacity 120ms ease;
 }
-.sessao:hover .cor-botao-cartao,
-.cor-botao-cartao:focus-visible {
+.sessao:hover :is(.cor-botao-cartao, .lado-botao),
+:is(.cor-botao-cartao, .lado-botao):focus-visible {
   opacity: 1;
+}
+.lado-botao {
+  display: inline-grid;
+  place-items: center;
+  padding: 1px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-neutro-700);
+  cursor: pointer;
+}
+.lado-botao > svg {
+  width: 100%;
+  height: 100%;
+}
+.lado-botao:hover {
+  color: var(--color-texto);
+  background: color-mix(in srgb, var(--color-texto) 8%, transparent);
+}
+.lado-botao:focus-visible {
+  outline: 2px solid var(--color-ciano);
+  outline-offset: 2px;
 }
 /* Na lista, antes do nome: à mostra se o card tem cor; senão, só com o mouse na linha. */
 .cor-botao-linha {

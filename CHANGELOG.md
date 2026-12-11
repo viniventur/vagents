@@ -1,5 +1,16 @@
 # Mudanças
 
+## 0.6.0 - 2026-12-11
+
+- **Os agentes à direita:** com o plano completo, o card ficava muito alto, porque a árvore dos
+  subagentes começava embaixo de todas as etapas. Um botão novo no canto do card, ao lado da paleta
+  (aparece quando o mouse passa por ele), leva a árvore para a direita do cabeçalho e do plano: o card
+  fica mais largo e bem mais baixo (o "Checkout com Pix" de exemplo cai de ~1060 para ~640 px). O mesmo
+  botão a traz de volta para baixo. Cada card guarda a sua escolha no organizacao.json.
+- **O padrão nos Ajustes:** "Agentes no card do mapa" escolhe embaixo (como antes) ou à direita para os
+  cards que você não mudou pelo botão. O card que volta ao padrão pelo botão passa a seguir os Ajustes.
+- **Os Ajustes rolam** numa janela baixa, em vez de passar da borda de baixo da tela.
+
 ## 0.5.1 - 2026-12-10
 
 - **O ícone nítido:** com os ícones grandes da área de trabalho, ou com a tela em 125%, 150% ou 200%, o

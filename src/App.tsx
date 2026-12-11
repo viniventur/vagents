@@ -10,6 +10,8 @@ import {
   MagicWand,
   Moon,
   Plus,
+  SquareSplitHorizontal,
+  SquareSplitVertical,
   Sun,
   TreeStructure,
   TreeView,
@@ -64,6 +66,8 @@ import { escalaDaPinca, zoomNoPonto } from './lib/pinca.ts'
 import { FORMAS_DO_PLANO, type FormaDoPlano, type ModoDoPlano } from './lib/plano.ts'
 import { MAIOR_ARQUIVO, PROPRIO, TOQUES, arquivoParaWav } from './lib/toque.ts'
 import {
+  LUGARES_DOS_AGENTES,
+  alternarLugarDosAgentes,
   alternarRecolhido,
   apagarGrupo,
   corDaSessao,
@@ -81,6 +85,7 @@ import {
   renomearSessao,
   reorganizar,
   temPosicoes,
+  type LugarDosAgentes,
 } from './lib/organizacao.ts'
 import { ContasDoClaude } from './ContasDoClaude.tsx'
 import { Credito } from './Credito.tsx'
@@ -121,6 +126,11 @@ const TEMAS: { tema: Tema; rotulo: string; icone: ReactNode }[] = [
 const FORMAS_NO_MAPA: { forma: FormaDoPlano; rotulo: string; dica: string }[] = [
   { forma: 'resumido', rotulo: 'Resumido', dica: 'A etapa de agora, a barra das tarefas e o que está em andamento' },
   { forma: 'completo', rotulo: 'Completo', dica: 'Todas as etapas e as tarefas, com os horários, como no painel' },
+]
+/** Onde ficam os agentes no card do mapa, nos Ajustes (o padrão; o botão do card muda só aquele card). */
+const LUGARES_NO_MAPA: { lugar: LugarDosAgentes; rotulo: string; dica: string; icone: ReactNode }[] = [
+  { lugar: 'embaixo', rotulo: 'Embaixo', dica: 'Embaixo do cabeçalho e do plano', icone: <SquareSplitVertical /> },
+  { lugar: 'direita', rotulo: 'À direita', dica: 'Ao lado do cabeçalho e do plano: o card fica mais largo e mais baixo', icone: <SquareSplitHorizontal /> },
 ]
 
 export function App() {
@@ -174,6 +184,8 @@ function Tela() {
   const [mostrarPlano, setMostrarPlano] = useStoredFlag('vagents:plano', true)
   const [formaDoPlano, setFormaDoPlano] = useStoredChoice<FormaDoPlano>('vagents:plano-forma', FORMAS_DO_PLANO, 'resumido')
   const modoDoPlano: ModoDoPlano = mostrarPlano ? formaDoPlano : 'oculto'
+  // Onde ficam os agentes nos cards (nos Ajustes): o padrão, que o botão de cada card troca só para ele.
+  const [lugarDosAgentes, setLugarDosAgentes] = useStoredChoice<LugarDosAgentes>('vagents:agentes', LUGARES_DOS_AGENTES, 'embaixo')
   const [selecionado, setSelecionado] = useState<string | null>(null)
   /** A sessão cuja barra do plano você clicou: o painel rola até o plano, acende e limpa o pedido. */
   const [planoPedido, setPlanoPedido] = useState<string | null>(null)
@@ -207,9 +219,10 @@ function Tela() {
             organizacao: org,
             editandoGrupo,
             plano: modoDoPlano,
+            agentes: lugarDosAgentes,
           })
         : null,
-    [retrato, noMapa, expandidos, janelaEncerradas, selecionado, org, editandoGrupo, modoDoPlano],
+    [retrato, noMapa, expandidos, janelaEncerradas, selecionado, org, editandoGrupo, modoDoPlano, lugarDosAgentes],
   )
   // Durante o arraste, só o grupo sob o ponteiro acende e só o card arrastado muda de lugar: o resto do
   // desenho são os mesmos objetos, e o React Flow não redesenha o que não mudou.
@@ -549,8 +562,9 @@ function Tela() {
       apagarGrupo: (id) => mudarOrg((o) => apagarGrupo(o, id)),
       escolherCor,
       verPlano,
+      alternarAgentes: (chave) => mudarOrg((o) => alternarLugarDosAgentes(o, chave, lugarDosAgentes)),
     }),
-    [iniciarArraste, mudarOrg, escolherCor, verPlano],
+    [iniciarArraste, mudarOrg, escolherCor, verPlano, lugarDosAgentes],
   )
 
   const acoesDoPainel = useMemo<AcoesDoPainel>(
@@ -791,6 +805,8 @@ function Tela() {
               definirMostrarPlano={setMostrarPlano}
               formaDoPlano={formaDoPlano}
               definirFormaDoPlano={setFormaDoPlano}
+              lugarDosAgentes={lugarDosAgentes}
+              definirLugarDosAgentes={setLugarDosAgentes}
               avisos={prefs}
               iniciar={prefs.iniciarComWindows}
               procurarVersao={prefs.procurarVersao}
@@ -1054,6 +1070,8 @@ function Ajustes(props: {
   definirMostrarPlano: (v: boolean) => void
   formaDoPlano: FormaDoPlano
   definirFormaDoPlano: (forma: FormaDoPlano) => void
+  lugarDosAgentes: LugarDosAgentes
+  definirLugarDosAgentes: (lugar: LugarDosAgentes) => void
   avisos: Avisos
   iniciar: boolean
   procurarVersao: boolean
@@ -1128,6 +1146,25 @@ function Ajustes(props: {
                 </div>
               </div>
             </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span>Agentes no card do mapa</span>
+            <div className="seg self-start" role="group" aria-label="Onde ficam os agentes no card do mapa">
+              {LUGARES_NO_MAPA.map((l) => (
+                <button
+                  key={l.lugar}
+                  type="button"
+                  className="seg-opcao"
+                  aria-pressed={props.lugarDosAgentes === l.lugar}
+                  title={l.dica}
+                  onClick={() => props.definirLugarDosAgentes(l.lugar)}
+                >
+                  {l.icone}
+                  {l.rotulo}
+                </button>
+              ))}
+            </div>
+            <span className="ajuste-aviso-dica">O botão no cabeçalho de cada card muda só aquele card</span>
           </div>
           <div className="flex flex-col gap-1.5">
             <span>Avisos no canto da tela</span>
