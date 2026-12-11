@@ -51,8 +51,8 @@ now, or every stage with its tasks and times; the agent tree can sit below the h
 to their right, so a long plan doesn't make the card too tall. When a session starts waiting for you, a small popup slides in
 from the corner, with a short chime, without stealing focus; turn on "Responder pelo popup" and Claude
 Code's questions, permission prompts and plan approvals open in a popup (a Dynamic-Island-like pill at
-the top center, or a card in the corner) that you answer with a click or the 1-9 keys, while the
-terminal keeps working too. Switch between the map and a tree list
+the top center, or a card in the corner) that you answer with a click or the 1-9 keys, with the
+sketch of each option side by side when Claude draws them, while the terminal keeps working too. Switch between the map and a tree list
 (collapse or expand each item, or everything at once). Group sessions on the fly (drag a card into a
 group, or set a rule per folder), place the cards wherever you like on the map (one click puts them
 back in the automatic layout), give each group and each card a color of your own (any color, or its
@@ -220,14 +220,20 @@ Ligue **Responder pelo popup** nos Ajustes, e o que o Claude Code pergunta abre 
 responder sem sair do que você está fazendo:
 
 - **As perguntas** (o AskUserQuestion): uma opção ou várias, com a descrição de cada uma, e "Outra
-  resposta…" para escrever a sua. Com duas a quatro perguntas, uma depois da outra. Quando o Claude
-  desenha as opções (um esboço de cada tela, um trecho de código), o desenho da opção sob o mouse, ou
-  escolhida com as setas, aparece ao lado, como no terminal.
+  resposta…" para escrever a sua. Com duas a quatro perguntas, uma depois da outra.
 - **As permissões:** o comando, a edição (o que sai e o que entra), o arquivo, a página. Permitir,
   sempre permitir (as mesmas sugestões do terminal, como "Sempre permitir Bash(npm test) neste
   projeto"), ou negar dizendo o que fazer em vez disso.
 - **O plano pronto:** o plano em markdown, para aprovar, aprovar aceitando as edições, ou continuar
   planejando com o que mudar.
+
+Quando o Claude desenha as opções de uma pergunta (um esboço de cada tela, um diagrama, um trecho de
+código), o popup alarga e mostra o desenho ao lado delas, como no terminal: passe o mouse pelas opções,
+ou ande com as setas, e o desenho troca. A resposta leva o desenho que você escolheu.
+
+<p align="center">
+  <img src="docs/desenhos.webp" width="92%" alt="A ilha com a pergunta Como fica o Pix na tela de pagamento?: o ponteiro passa pelas opções Ao lado do resumo, Em tela cheia e Só o copia e cola, e o esboço de cada tela troca ao lado delas">
+</p>
 
 Ele abre na **ilha do topo**, escura, no meio da tela, ou **no canto**, como os avisos (você escolhe
 nos Ajustes), sem roubar o foco. As teclas 1 a 9 escolhem, como no terminal; Esc o recolhe numa
