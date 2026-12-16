@@ -784,6 +784,15 @@ body,
   border: 2px dashed var(--color-ciano);
   background: color-mix(in srgb, var(--color-ciano) 8%, var(--faixa));
 }
+/* O grupo que você está arrastando: por cima dos outros, com a sombra de "levantado", e opaco (o "sem
+   grupo" também, que normalmente é transparente). */
+.react-flow__node.is-arrastando .faixa {
+  box-shadow: var(--sombra-lg);
+}
+.react-flow__node.is-arrastando .faixa.is-sem-grupo {
+  background: var(--faixa);
+  border-style: solid;
+}
 
 .faixa-cabeca {
   height: 64px;
@@ -791,6 +800,10 @@ body,
   align-items: center;
   gap: 12px;
   padding: 0 14px 0 22px;
+}
+/* No mapa, o grupo arrasta pelo cabeçalho (no nome fica o cursor de texto: o duplo clique renomeia). */
+.faixa .faixa-cabeca {
+  cursor: grab;
 }
 .faixa-nome {
   font-size: 21px;
@@ -804,7 +817,7 @@ body,
 .faixa.is-sem-grupo .faixa-nome {
   color: var(--color-neutro-600);
   font-style: italic;
-  cursor: default;
+  cursor: inherit;
 }
 .faixa-total {
   font-size: 13px;

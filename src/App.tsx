@@ -2,6 +2,7 @@ import {
   ArrowClockwise,
   ArrowsInLineVertical,
   ArrowsOutLineVertical,
+  Cards,
   Copy,
   CornersOut,
   Desktop,
@@ -10,6 +11,7 @@ import {
   MagicWand,
   Moon,
   Plus,
+  Rows,
   SquareSplitHorizontal,
   SquareSplitVertical,
   Sun,
@@ -51,8 +53,12 @@ import {
   SEM_GRUPO,
   areaNoPonto,
   buildGraph,
+  deslocarGrupo,
   deslocarSessao,
+  encaixarGrupo,
   laneNodeId,
+  lugarLivre,
+  soltarGrupo,
   marcarAlvo,
   sessionNodeId,
   type FlowNode,
@@ -84,8 +90,11 @@ import {
   renomearGrupo,
   renomearSessao,
   reorganizar,
+  reorganizarGrupos,
+  temGruposArrumados,
   temPosicoes,
   type LugarDosAgentes,
+  type Organizacao,
 } from './lib/organizacao.ts'
 import { ContasDoClaude } from './ContasDoClaude.tsx'
 import { Credito } from './Credito.tsx'
@@ -115,6 +124,8 @@ const ZOOM_MIN = 0.05
 const ZOOM_MAX = 1.75
 /** O alvo "criar um grupo novo" do arraste (a área que aparece na barra). */
 const NOVO_GRUPO = '__novo-grupo__'
+/** A distância (em pixels da tela) em que o grupo arrastado gruda na linha de um vizinho. */
+const ENCAIXE_PX = 12
 type Vista = 'mapa' | 'lista'
 const VISTAS: readonly Vista[] = ['mapa', 'lista']
 const TEMAS: { tema: Tema; rotulo: string; icone: ReactNode }[] = [
@@ -158,6 +169,13 @@ interface CardArrastado {
   y: number
 }
 
+/** O canto da faixa do grupo arrastado no mapa (o id, ou SEM_GRUPO), em coordenadas do canvas. */
+interface GrupoArrastado {
+  id: string
+  x: number
+  y: number
+}
+
 /** O seletor de cor aberto: para quem, junto de que botão e se veio do teclado. */
 interface SeletorAberto {
   alvo: AlvoDaCor
@@ -193,6 +211,9 @@ function Tela() {
   const [arrastando, setArrastando] = useState<Arrastando | null>(null)
   const [alvo, setAlvo] = useState<string | null>(null)
   const [cardArrastado, setCardArrastado] = useState<CardArrastado | null>(null)
+  const [grupoArrastado, setGrupoArrastado] = useState<GrupoArrastado | null>(null)
+  /** O menu do Reorganizar: junto de que botão e se veio do teclado. */
+  const [menuReorganizar, setMenuReorganizar] = useState<{ rect: DOMRect; botao: HTMLElement; peloTeclado: boolean } | null>(null)
   const [acompanhar, setAcompanhar] = useState(true)
   const [enquadrarSessao, setEnquadrarSessao] = useState<string | null>(null)
   const [destaque, setDestaque] = useState<Destaque | null>(null)
@@ -227,11 +248,12 @@ function Tela() {
   // Durante o arraste, só o grupo sob o ponteiro acende e só o card arrastado muda de lugar: o resto do
   // desenho são os mesmos objetos, e o React Flow não redesenha o que não mudou.
   const graphComAlvo = useMemo(() => graphBase && marcarAlvo(graphBase, alvo), [graphBase, alvo])
-  const graph = useMemo(
-    () =>
-      graphComAlvo && cardArrastado ? deslocarSessao(graphComAlvo, cardArrastado.chave, cardArrastado.x, cardArrastado.y) : graphComAlvo,
-    [graphComAlvo, cardArrastado],
-  )
+  const graph = useMemo(() => {
+    if (!graphComAlvo) return graphComAlvo
+    if (cardArrastado) return deslocarSessao(graphComAlvo, cardArrastado.chave, cardArrastado.x, cardArrastado.y)
+    if (grupoArrastado) return deslocarGrupo(graphComAlvo, grupoArrastado.id, grupoArrastado.x, grupoArrastado.y)
+    return graphComAlvo
+  }, [graphComAlvo, cardArrastado, grupoArrastado])
   const graphRef = useRef(graphBase)
   graphRef.current = graphBase
   const lista = useMemo<Lista | null>(
@@ -253,15 +275,15 @@ function Tela() {
 
   // Enquanto você não mexe no canvas, ele acompanha: entra sessão, sai sessão, tudo segue enquadrado.
   useEffect(() => {
-    // Com uma sessão no meio do arraste, a tela não se mexe (o alvo ficaria fora do lugar).
-    if (!graph || graph.nodes.length === 0 || arrastando) return
+    // Com uma sessão ou um grupo no meio do arraste, a tela não se mexe (o alvo ficaria fora do lugar).
+    if (!graph || graph.nodes.length === 0 || arrastando || grupoArrastado) return
     if (enquadrarSessao) {
       setEnquadrarSessao(null)
       void rf.fitView({ nodes: [{ id: sessionNodeId(enquadrarSessao) }], padding: 0.06, duration: 400 })
       return
     }
     if (acompanhar) void rf.fitView({ padding: 0.06, duration: 300 })
-  }, [acompanhar, enquadrarSessao, graph?.boundsKey, rf, arrastando === null])
+  }, [acompanhar, enquadrarSessao, graph?.boundsKey, rf, arrastando === null, grupoArrastado === null])
 
   // Links externos (o do React Flow, por exemplo) abrem no navegador, não dentro da janela.
   useEffect(() => {
@@ -531,6 +553,65 @@ function Tela() {
     [rf, criarGrupoCom, mudarOrg, soltarNoMapa],
   )
 
+  /**
+   * Começa a arrastar um grupo inteiro pelo cabeçalho da faixa. Só vira arraste depois de 6 px (antes é
+   * clique, e o duplo clique no nome renomeia). A faixa, os cards e as ligações andam com o ponteiro e se
+   * encaixam nos vizinhos; ao soltar, o grupo fica onde caiu, sem ficar por cima de outro. O Esc cancela.
+   */
+  const arrastarGrupo = useCallback(
+    (id: string, e: ReactPointerEvent) => {
+      const g0 = graphRef.current
+      const base = g0?.areas.find((a) => a.id === id)
+      if (!g0 || !base) return
+      const x0 = e.clientX
+      const y0 = e.clientY
+      const p0 = rf.screenToFlowPosition({ x: x0, y: y0 })
+      // As outras faixas de agora: um retrato no meio do arraste pode ter feito uma delas crescer.
+      const deAgora = () => (graphRef.current ?? g0).areas.filter((a) => a.id !== id)
+      let ativo = false
+      let topo = { x: base.x, y: base.y }
+      let quadro = 0
+      const mover = (ev: PointerEvent) => {
+        if (!ativo) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return
+          ativo = true
+          window.getSelection()?.removeAllRanges()
+          document.documentElement.classList.add('arrastando')
+        }
+        const p = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY })
+        topo = encaixarGrupo({ ...base, x: base.x + p.x - p0.x, y: base.y + p.y - p0.y }, deAgora(), ENCAIXE_PX / rf.getZoom())
+        cancelAnimationFrame(quadro)
+        // Desenha ainda neste quadro (veja o iniciarArraste): a faixa não fica um quadro atrás do ponteiro.
+        quadro = requestAnimationFrame(() => flushSync(() => setGrupoArrastado({ id, ...topo })))
+      }
+      const terminar = (soltou: boolean) => {
+        window.removeEventListener('pointermove', mover)
+        window.removeEventListener('pointerup', aoSoltar)
+        window.removeEventListener('keydown', aoTeclar)
+        cancelAnimationFrame(quadro)
+        document.documentElement.classList.remove('arrastando')
+        setGrupoArrastado(null)
+        if (!ativo) return
+        ultimoArraste.current = Date.now()
+        if (!soltou) return
+        const outras = deAgora()
+        const final = lugarLivre({ ...base, ...topo }, outras)
+        if (final.x === base.x && final.y === base.y) return
+        // Você arrumou o mapa à mão: a tela para de se reenquadrar sozinha ("Enquadrar tudo" volta).
+        setAcompanhar(false)
+        mudarOrg((o) => soltarGrupo(o, outras, id, final))
+      }
+      const aoSoltar = () => terminar(true)
+      const aoTeclar = (ev: KeyboardEvent) => {
+        if (ev.key === 'Escape') terminar(false)
+      }
+      window.addEventListener('pointermove', mover)
+      window.addEventListener('pointerup', aoSoltar)
+      window.addEventListener('keydown', aoTeclar)
+    },
+    [rf, mudarOrg],
+  )
+
   /** Abre o seletor de cor junto do botão (ou fecha, se já estava aberto para o mesmo grupo ou card). */
   const escolherCor = useCallback((alvo: AlvoDaCor, botao: HTMLElement, peloTeclado: boolean) => {
     const r = botao.getBoundingClientRect()
@@ -567,6 +648,7 @@ function Tela() {
     () => ({
       iniciarArraste,
       arrastarCard,
+      arrastarGrupo,
       renomearSessao: (chave, nome) => mudarOrg((o) => renomearSessao(o, chave, nome)),
       editarGrupo: setEditandoGrupo,
       renomearGrupo: (id, nome) => mudarOrg((o) => renomearGrupo(o, id, nome)),
@@ -577,7 +659,7 @@ function Tela() {
       verPlano,
       alternarAgentes: (chave) => mudarOrg((o) => alternarLugarDosAgentes(o, chave, lugarDosAgentes)),
     }),
-    [iniciarArraste, arrastarCard, mudarOrg, escolherCor, verPlano, lugarDosAgentes],
+    [iniciarArraste, arrastarCard, arrastarGrupo, mudarOrg, escolherCor, verPlano, lugarDosAgentes],
   )
 
   const acoesDoPainel = useMemo<AcoesDoPainel>(
@@ -655,7 +737,13 @@ function Tela() {
   const alternarNaLista = useCallback((id: string) => mudarDobras((d) => alternarDobra(d, id)), [mudarDobras])
   const escolherNaLista = useCallback((id: string) => setSelecionado((antes) => (antes === id ? null : id)), [])
   const acaoDaLista = lista ? acaoDoTudo(lista, dobras) : null
-  const arrumadoAMao = temPosicoes(org)
+  const cardsArrumados = temPosicoes(org)
+  const gruposArrumados = temGruposArrumados(org)
+  /** Um item do menu do Reorganizar: muda a organização e volta a acompanhar (a tela se reenquadra). */
+  const reorganizarCom = (mudar: (o: Organizacao) => Organizacao) => {
+    mudarOrg(mudar)
+    setAcompanhar(true)
+  }
 
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
@@ -761,15 +849,18 @@ function Tela() {
                 <button
                   type="button"
                   className="btn btn-secundario btn-pequeno"
-                  disabled={!arrumadoAMao}
-                  onClick={() => {
-                    mudarOrg(reorganizar)
-                    setAcompanhar(true)
+                  disabled={!cardsArrumados && !gruposArrumados}
+                  aria-haspopup="menu"
+                  aria-expanded={menuReorganizar !== null}
+                  onClick={(e) => {
+                    const botao = e.currentTarget
+                    const peloTeclado = e.detail === 0
+                    setMenuReorganizar((aberto) => (aberto ? null : { rect: botao.getBoundingClientRect(), botao, peloTeclado }))
                   }}
                   title={
-                    arrumadoAMao
-                      ? 'Volta todos os cards para a organização automática'
-                      : 'Os cards já estão na organização automática. Arraste um card pelo cabeçalho para mudá-lo de lugar.'
+                    cardsArrumados || gruposArrumados
+                      ? 'Volta os cards, os grupos ou tudo para a organização automática'
+                      : 'Os cards e os grupos já estão na organização automática. Arraste um card, ou um grupo pelo cabeçalho, para mudá-lo de lugar.'
                   }
                 >
                   <MagicWand /> Reorganizar
@@ -923,6 +1014,41 @@ function Tela() {
           lugar={{ tipo: 'ponto', x: menuDaJanela.x, y: menuDaJanela.y }}
           itens={itensDaJanela(menuDaJanela.selecao, retrato === null || sessoes.length === 0, saida.executar)}
           aoFechar={() => setMenuDaJanela(null)}
+        />
+      )}
+      {menuReorganizar && (
+        <Menu
+          rotulo="Reorganizar"
+          lugar={{ tipo: 'botao', rect: menuReorganizar.rect }}
+          gatilho={menuReorganizar.botao}
+          peloTeclado={menuReorganizar.peloTeclado}
+          itens={[
+            {
+              tipo: 'acao',
+              rotulo: 'Só os cards',
+              dica: 'Os cards voltam às prateleiras automáticas; os grupos ficam onde estão',
+              icone: <Cards />,
+              desativado: !cardsArrumados,
+              aoEscolher: () => reorganizarCom(reorganizar),
+            },
+            {
+              tipo: 'acao',
+              rotulo: 'Só os grupos',
+              dica: 'Os grupos voltam a ficar um embaixo do outro; os cards ficam onde estão dentro deles',
+              icone: <Rows />,
+              desativado: !gruposArrumados,
+              aoEscolher: () => reorganizarCom(reorganizarGrupos),
+            },
+            { tipo: 'divisor' },
+            {
+              tipo: 'acao',
+              rotulo: 'Tudo',
+              dica: 'Os grupos e os cards voltam à organização automática',
+              icone: <MagicWand />,
+              aoEscolher: () => reorganizarCom((o) => reorganizarGrupos(reorganizar(o))),
+            },
+          ]}
+          aoFechar={() => setMenuReorganizar(null)}
         />
       )}
       {saida.elementos}

@@ -17,6 +17,7 @@ import type { PlanView, SessionView, TaskStatus } from '../shared/model.ts'
 import { NowContext } from './hooks.ts'
 import {
   PLANO_COMPLETO,
+  SEM_GRUPO,
   SIZE,
   alturaDoPlano,
   type AgentFlowNode,
@@ -48,6 +49,8 @@ export interface Acoes {
   iniciarArraste: (sessao: SessionView, nome: string, e: ReactPointerEvent) => void
   /** O mesmo, a partir de um agente ou do "+N" do card (nós à parte, que só sabem a chave da sessão). */
   arrastarCard: (chave: string, e: ReactPointerEvent) => void
+  /** Começa a arrastar um grupo inteiro pelo cabeçalho da faixa (o id do grupo, ou SEM_GRUPO). */
+  arrastarGrupo: (id: string, e: ReactPointerEvent) => void
   renomearSessao: (chave: string, nome: string) => void
   editarGrupo: (id: string | null) => void
   renomearGrupo: (id: string, nome: string) => void
@@ -541,6 +544,8 @@ export function CabecalhoDoGrupo({
   ultimo,
   recolhido,
   aoRecolher,
+  setas = true,
+  aoArrastar,
 }: {
   grupo: Grupo | null
   total: number
@@ -551,11 +556,27 @@ export function CabecalhoDoGrupo({
   recolhido: boolean
   /** Sem ele, não há o botão de recolher. */
   aoRecolher?: () => void
+  /** As setas de subir e descer (no mapa, somem quando os grupos estão arrumados à mão). */
+  setas?: boolean
+  /** Sem ele, o cabeçalho não arrasta o grupo (na lista). */
+  aoArrastar?: (e: ReactPointerEvent) => void
 }) {
   const acoes = useAcoes()
   const [confirmando, setConfirmando] = useState(false)
   return (
-    <header className="faixa-cabeca nopan">
+    <header
+      className="faixa-cabeca nopan"
+      title={aoArrastar ? 'Arraste para mudar o grupo de lugar' : undefined}
+      onPointerDown={
+        aoArrastar &&
+        ((e) => {
+          // Os botões, o campo do nome e os links são de clicar; o resto do cabeçalho arrasta o grupo.
+          if (e.button !== 0) return
+          if (e.target instanceof Element && e.target.closest('button, input, textarea, select, a, [contenteditable="true"]')) return
+          aoArrastar(e)
+        })
+      }
+    >
       {aoRecolher && (
         <button
           type="button"
@@ -610,26 +631,30 @@ export function CabecalhoDoGrupo({
               <button type="button" className="btn btn-icone" onClick={() => acoes.editarGrupo(g.id)} aria-label="Renomear o grupo" title="Renomear">
                 <PencilSimple />
               </button>
-              <button
-                type="button"
-                className="btn btn-icone"
-                disabled={primeiro}
-                onClick={() => acoes.moverGrupo(g.id, -1)}
-                aria-label="Subir o grupo"
-                title="Subir"
-              >
-                <CaretUp />
-              </button>
-              <button
-                type="button"
-                className="btn btn-icone"
-                disabled={ultimo}
-                onClick={() => acoes.moverGrupo(g.id, 1)}
-                aria-label="Descer o grupo"
-                title="Descer"
-              >
-                <CaretDown />
-              </button>
+              {setas && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-icone"
+                    disabled={primeiro}
+                    onClick={() => acoes.moverGrupo(g.id, -1)}
+                    aria-label="Subir o grupo"
+                    title="Subir"
+                  >
+                    <CaretUp />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-icone"
+                    disabled={ultimo}
+                    onClick={() => acoes.moverGrupo(g.id, 1)}
+                    aria-label="Descer o grupo"
+                    title="Descer"
+                  >
+                    <CaretDown />
+                  </button>
+                </>
+              )}
               <button type="button" className="btn btn-icone" onClick={() => setConfirmando(true)} aria-label="Apagar o grupo" title="Apagar">
                 <Trash />
               </button>
@@ -658,6 +683,8 @@ const LaneNode = memo(function LaneNode({ data }: NodeProps<LaneFlowNode>) {
         ultimo={data.ultimo}
         recolhido={g?.recolhido === true}
         aoRecolher={g ? () => acoes.recolherGrupo(g.id) : undefined}
+        setas={!data.livre}
+        aoArrastar={(e) => acoes.arrastarGrupo(g?.id ?? SEM_GRUPO, e)}
       />
       {!g?.recolhido && data.total === 0 && (
         <div className="faixa-vazia">{g ? 'Arraste sessões para cá' : 'Arraste para cá para tirar uma sessão do grupo'}</div>

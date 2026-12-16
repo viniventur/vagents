@@ -253,15 +253,20 @@ desta máquina, em `127.0.0.1`.
 
 No mapa, arraste o card (de qualquer lugar dele) e solte onde quiser: lado a lado, um embaixo do
 outro, do jeito que fizer sentido para você. Ele fica onde você o deixou, e o card que cresce (porque a
-sessão criou mais subagentes) empurra o vizinho, em vez de ficar por cima dele. **Reorganizar**, no
-alto, devolve todos os cards à organização automática.
+sessão criou mais subagentes) empurra o vizinho, em vez de ficar por cima dele.
 
-![O card "Relatório de outubro" arrastado para o lado do "Tema escuro do blog"; depois, Reorganizar devolve os dois à organização automática](docs/mover.webp)
+Os grupos também mudam de lugar: arraste o grupo pelo cabeçalho, com todos os cards dele, e deixe-o ao
+lado de outro, embaixo, onde quiser (o "Sem grupo" também). Perto de outro grupo, ele se encaixa,
+alinhado; solto por cima de outro, ele vai para o lado livre mais perto. Cada grupo tem a largura dos
+seus cards, então os pequenos cabem lado a lado. **Reorganizar**, no alto, devolve à organização
+automática só os cards, só os grupos ou tudo.
+
+![O card "Relatório de outubro" arrastado para o lado do "Tema escuro do blog"; depois, "Só os cards", no menu do Reorganizar, devolve os dois à organização automática](docs/mover.webp)
 
 Solto em outro grupo, o card muda de grupo; em "sem grupo", sai do grupo; no aviso "solte aqui para
 criar um grupo com ela", cria um grupo novo, que já nasce com o nome aberto para você digitar. Na lista,
 arraste a linha da sessão do mesmo jeito. Duplo clique renomeia o grupo ou a sessão (apagar o nome volta
-ao título do Claude); os botões do grupo sobem, descem, recolhem e apagam.
+ao título do Claude); os botões do grupo sobem, descem, recolhem e apagam (no mapa, as setas saem depois que você arruma os grupos à mão).
 
 ![Uma sessão arrastada até o aviso de criar um grupo, que nasce e recebe o nome Finanças](docs/organizar.webp)
 
@@ -526,7 +531,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.7.0 src-tauri/target/release/bundle/nsis/vAgents_0.7.0_x64-setup.exe --title "vAgents 0.7.0" --notes-file docs/release-0.7.0.md
+gh release create v0.8.0 src-tauri/target/release/bundle/nsis/vAgents_0.8.0_x64-setup.exe --title "vAgents 0.8.0" --notes-file docs/release-0.8.0.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.
@@ -559,10 +564,10 @@ src-tauri/src/
   ponte.rs           a ponte (TCP em 127.0.0.1, com token) e o vagents.exe --responder que o hook chama
   pergunta.rs        a fila das perguntas e a janela delas, na ilha do topo ou no canto
 src/
-  layout.ts          as caixas, as árvores, os grupos, o "pente" das ligações e os cards arrumados à mão
+  layout.ts          as caixas, as árvores, os grupos, o "pente" das ligações e os cards e grupos arrumados à mão
   lib/lista.ts       a lista: as linhas, o recolher e o expandir
   lib/plano.ts       o plano resumido: a etapa de agora, quanto falta e o que está em andamento
-  lib/organizacao.ts os grupos, os nomes, as cores, o lugar dos cards e as regras por pasta
+  lib/organizacao.ts os grupos, os nomes, as cores, o lugar dos cards e dos grupos e as regras por pasta
   lib/cor.ts         o hex e as contas do seletor de cor (matiz, saturação e brilho)
   lib/toque.ts       o seu arquivo de som virando um toque (WAV curto, sem silêncio, no volume certo)
   nodes.tsx, App.tsx a tela; Lista.tsx, a lista; SeletorDeCor.tsx, o seletor de cor

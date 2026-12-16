@@ -1,5 +1,17 @@
 # Mudanças
 
+## 0.8.0 - 2026-12-16
+
+- **Mover os grupos:** no mapa, o grupo inteiro arrasta pelo cabeçalho, com todos os cards, e fica onde
+  você o soltar: lado a lado, um embaixo do outro, do jeito que fizer sentido (o "Sem grupo" também).
+  Perto de outro grupo, ele se encaixa: topo com topo, base com base, logo ao lado, logo embaixo. Solto
+  por cima de outro, é ele que vai para o lado livre mais perto; e o grupo que cresce empurra o vizinho,
+  como os cards. O Esc cancela.
+- **Cada grupo do tamanho dos seus cards:** a faixa do grupo tinha a largura do mapa todo; agora tem a dos
+  cards dela (com um mínimo para o cabeçalho caber), e os grupos pequenos cabem lado a lado.
+- **O Reorganizar escolhe o quê:** o botão abre um menu com "Só os cards", "Só os grupos" e "Tudo". Com os
+  grupos arrumados à mão, as setas de subir e descer saem do mapa (na lista, continuam e mudam a ordem).
+
 ## 0.7.0 - 2026-12-11
 
 - **Responder pelo popup:** com a opção ligada nos Ajustes, o que o Claude Code pergunta abre num popup,

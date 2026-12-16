@@ -4,9 +4,11 @@ import {
   VAZIA,
   corDaSessao,
   grupoDaSessao,
+  lugarDoGrupo,
   lugarDosAgentes,
   nomeDaSessao,
   posicaoDaSessao,
+  posicionarGrupos,
   type Grupo,
   type LugarDosAgentes,
   type Organizacao,
@@ -31,6 +33,8 @@ export const SIZE = {
   laneGap: 36,
   /** A altura do miolo de um grupo vazio (o "arraste sessões para cá"). */
   laneEmpty: 96,
+  /** A largura mínima de um grupo: a do cabeçalho (recolher, cor, nome, total, contagens e ações). */
+  faixaMin: 560,
   /** Entre o pai e a coluna dos filhos. */
   gapX: 64,
   /** Entre irmãos. */
@@ -106,6 +110,8 @@ export type LaneNodeData = {
   editando: boolean
   primeiro: boolean
   ultimo: boolean
+  /** Os grupos estão arrumados à mão no mapa: lá, as setas de subir e descer não mudariam nada. */
+  livre: boolean
 }
 export type MainNodeData = { session: SessionView; counts: Counts; selected: boolean }
 export type AgentNodeData = { agent: AgentView; sessionKey: string; selected: boolean }
@@ -144,13 +150,17 @@ export interface GraphOptions {
 /** O alvo "sem grupo" do arraste. */
 export const SEM_GRUPO = '__sem-grupo__'
 
-/** A área de uma faixa no canvas, para saber onde a sessão arrastada foi solta. */
-export interface AreaDoGrupo {
-  id: string
+/** Um retângulo do canvas: a área de um grupo, por exemplo. */
+export interface Retangulo {
   x: number
   y: number
   w: number
   h: number
+}
+
+/** A área de uma faixa no canvas, para saber onde a sessão arrastada foi solta. */
+export interface AreaDoGrupo extends Retangulo {
+  id: string
 }
 
 export interface Selection {
@@ -577,28 +587,26 @@ export function buildGraph(snapshot: Snapshot, opts: GraphOptions): Graph {
       const id = grupo?.id ?? SEM_GRUPO
       const doGrupo = porGrupo.get(id) ?? []
       const arranjo = grupo?.recolhido || doGrupo.length === 0 ? null : arranjar(doGrupo, naFaixa, rowLimit)
-      return { grupo, id, doGrupo, arranjo }
+      const miolo = grupo?.recolhido ? 0 : arranjo ? arranjo.maxY + SIZE.lanePad : SIZE.laneEmpty
+      // Cada grupo com a largura dos seus cards, para caberem lado a lado; nunca menos que a do cabeçalho.
+      const w = Math.max(SIZE.faixaMin, (arranjo?.maxX ?? 0) + 2 * SIZE.lanePad)
+      return { grupo, id, doGrupo, arranjo, w, h: SIZE.laneHead + miolo }
     })
-    const laneW = Math.max(rowLimit, ...faixas.map((f) => f.arranjo?.maxX ?? 0)) + 2 * SIZE.lanePad
-    let y = 0
-    faixas.forEach(({ grupo, id, doGrupo, arranjo }, i) => {
+    const { livres, lugares } = arrumarFaixas(faixas, (id) => lugarDoGrupo(org, id === SEM_GRUPO ? '' : id))
+    faixas.forEach(({ grupo, id, doGrupo, arranjo, w, h }, i) => {
+      const { x, y } = lugares.get(id) ?? { x: 0, y: 0 }
       const contagem: StatusCounts = { waiting: 0, running: 0, shell: 0, idle: 0, ended: 0 }
       for (const b of doGrupo) contagem[b.s.status]++
-      const origem = { x: SIZE.lanePad, y: y + SIZE.laneHead }
+      const origem = { x: x + SIZE.lanePad, y: y + SIZE.laneHead }
       if (!grupo?.recolhido) origens.set(id, origem)
-      let miolo: number
-      if (grupo?.recolhido) miolo = 0
-      else if (!arranjo) miolo = SIZE.laneEmpty
-      else {
+      if (arranjo) {
         for (const p of arranjo.placed) sessionNode(p.box, id, origem.x + p.x, origem.y + p.y)
         if (arranjo.manual) manuais.add(id)
-        miolo = arranjo.maxY + SIZE.lanePad
       }
-      const h = SIZE.laneHead + miolo
       nodes.push({
         id: laneNodeId(id),
         type: 'lane',
-        position: { x: 0, y },
+        position: { x, y },
         data: {
           grupo,
           contagem,
@@ -607,16 +615,18 @@ export function buildGraph(snapshot: Snapshot, opts: GraphOptions): Graph {
           editando: grupo !== null && opts.editandoGrupo === grupo.id,
           primeiro: i === 0,
           ultimo: i === org.grupos.length - 1,
+          livre: livres,
         },
-        width: laneW,
+        width: w,
         height: h,
         zIndex: 0,
       })
-      areas.push({ id, x: 0, y, w: laneW, h })
-      y += h + SIZE.laneGap
+      areas.push({ id, x, y, w, h })
     })
-    totalW = laneW
-    totalH = y - SIZE.laneGap
+    const minX = Math.min(...areas.map((a) => a.x))
+    const minY = Math.min(...areas.map((a) => a.y))
+    totalW = Math.max(...areas.map((a) => a.x + a.w)) - minX
+    totalH = Math.max(...areas.map((a) => a.y + a.h)) - minY
   }
 
   // Todo nó tem largura e altura fixas, então já nasce medido. Sem isso, o React Flow trata cada nó novo
@@ -668,19 +678,8 @@ export function marcarAlvo(graph: Graph, alvo: string | null): Graph {
   return mudou ? { ...graph, nodes } : graph
 }
 
-/**
- * O card da sessão `chave` com o canto em (x, y), enquanto você o arrasta: os nós e as ligações dele
- * andam juntos e ficam por cima dos outros; o resto do desenho continua igual (os mesmos objetos).
- * A classe is-arrastando tira a transição deles: o card fica colado no ponteiro.
- */
-export function deslocarSessao(graph: Graph, chave: string, x: number, y: number): Graph {
-  const caixa = graph.caixas.get(chave)
-  const dela = graph.porSessao.get(chave)
-  if (!caixa || !dela) return graph
-  const dx = x - caixa.x
-  const dy = y - caixa.y
-  const nos = new Set(dela.nodes)
-  const ligacoes = new Set(dela.edges)
+/** Os nós e as ligações dados andam (dx, dy) e ficam por cima do resto, sem transição; o resto continua igual. */
+function moverJuntos(graph: Graph, nos: Set<string>, ligacoes: Set<string>, dx: number, dy: number): Graph {
   return {
     ...graph,
     nodes: graph.nodes.map((n) =>
@@ -695,6 +694,108 @@ export function deslocarSessao(graph: Graph, chave: string, x: number, y: number
       return { ...e, data, zIndex: (e.zIndex ?? 0) + 10, className: 'is-arrastando' }
     }),
   }
+}
+
+/**
+ * O card da sessão `chave` com o canto em (x, y), enquanto você o arrasta: os nós e as ligações dele
+ * andam juntos e ficam por cima dos outros; o resto do desenho continua igual (os mesmos objetos).
+ * A classe is-arrastando tira a transição deles: o card fica colado no ponteiro.
+ */
+export function deslocarSessao(graph: Graph, chave: string, x: number, y: number): Graph {
+  const caixa = graph.caixas.get(chave)
+  const dela = graph.porSessao.get(chave)
+  if (!caixa || !dela) return graph
+  return moverJuntos(graph, new Set(dela.nodes), new Set(dela.edges), x - caixa.x, y - caixa.y)
+}
+
+/**
+ * A faixa do grupo `id` (o id, ou SEM_GRUPO) com o canto em (x, y), enquanto você a arrasta: ela, os cards
+ * dela, os agentes e as ligações andam juntos e ficam por cima dos outros grupos; o resto do desenho
+ * continua igual (os mesmos objetos). A classe is-arrastando tira a transição: a faixa fica colada no ponteiro.
+ */
+export function deslocarGrupo(graph: Graph, id: string, x: number, y: number): Graph {
+  const area = graph.areas.find((a) => a.id === id)
+  if (!area) return graph
+  const nos = new Set([laneNodeId(id)])
+  const ligacoes = new Set<string>()
+  for (const [chave, caixa] of graph.caixas) {
+    if (caixa.grupo !== id) continue
+    for (const n of graph.porSessao.get(chave)?.nodes ?? []) nos.add(n)
+    for (const e of graph.porSessao.get(chave)?.edges ?? []) ligacoes.add(e)
+  }
+  return moverJuntos(graph, nos, ligacoes, x - area.x, y - area.y)
+}
+
+/**
+ * O encaixe do grupo arrastado (`caixa`, já no lugar do ponteiro) nos outros: cada eixo, sozinho, gruda na
+ * linha mais próxima que estiver a até `limite` pixels do canvas. Na horizontal, as linhas são: esquerda com
+ * esquerda, direita com direita, logo à direita e logo à esquerda do outro. Na vertical: topo com topo, base
+ * com base, logo embaixo e logo em cima. "Logo ao lado" deixa o espaço de sempre entre grupos (SIZE.laneGap).
+ */
+export function encaixarGrupo(caixa: Retangulo, outras: Retangulo[], limite: number): { x: number; y: number } {
+  const g = SIZE.laneGap
+  const grudar = (atual: number, linhas: number[]) => {
+    let melhor = atual
+    let distancia = Infinity
+    for (const l of linhas) {
+      const d = Math.abs(l - atual)
+      if (d <= limite && d < distancia) {
+        melhor = l
+        distancia = d
+      }
+    }
+    return melhor
+  }
+  return {
+    x: grudar(caixa.x, outras.flatMap((o) => [o.x, o.x + o.w - caixa.w, o.x + o.w + g, o.x - caixa.w - g])),
+    y: grudar(caixa.y, outras.flatMap((o) => [o.y, o.y + o.h - caixa.h, o.y + o.h + g, o.y - caixa.h - g])),
+  }
+}
+
+/**
+ * Onde o grupo solto fica sem cair por cima de nenhum outro: os outros não andam, ele sim. Se não sobrepõe
+ * nenhum, fica onde caiu. Senão vai para o lado livre mais perto do canto onde caiu: à direita, abaixo, à
+ * esquerda ou acima de um dos outros, com `espaco` entre os dois, num canto que não sobreponha nenhum (no
+ * empate, o primeiro). Se nenhum desses cantos está livre, vale a regra do afastar: à direita do que está
+ * embaixo dele (se estava mais à direita dele do que abaixo) ou para baixo, até não sobrepor nenhum.
+ */
+export function lugarLivre(caixa: Retangulo, outras: Retangulo[], espaco: number = SIZE.laneGap): { x: number; y: number } {
+  const sobrepoe = (c: Retangulo) => outras.find((r) => c.x < r.x + r.w && r.x < c.x + c.w && c.y < r.y + r.h && r.y < c.y + c.h)
+  if (!sobrepoe(caixa)) return { x: caixa.x, y: caixa.y }
+  let melhor: { x: number; y: number } | null = null
+  let distancia = Infinity
+  for (const o of outras) {
+    const cantos = [
+      { x: o.x + o.w + espaco, y: caixa.y },
+      { x: caixa.x, y: o.y + o.h + espaco },
+      { x: o.x - caixa.w - espaco, y: caixa.y },
+      { x: caixa.x, y: o.y - caixa.h - espaco },
+    ]
+    for (const canto of cantos) {
+      if (sobrepoe({ ...caixa, ...canto })) continue
+      const d = Math.hypot(canto.x - caixa.x, canto.y - caixa.y)
+      if (d < distancia) {
+        melhor = canto
+        distancia = d
+      }
+    }
+  }
+  if (melhor) return melhor
+  const c = { ...caixa }
+  for (let volta = 0; volta < 500; volta++) {
+    const o = sobrepoe(c)
+    if (!o) break
+    if (c.x - o.x > c.y - o.y) c.x = o.x + o.w + espaco
+    else c.y = o.y + o.h + espaco
+  }
+  return { x: c.x, y: c.y }
+}
+
+/** Marca o lugar do grupo solto. As faixas sem lugar marcado ficam onde estão desenhadas, para nada pular. */
+export function soltarGrupo(org: Organizacao, areas: AreaDoGrupo[], id: string, lugar: { x: number; y: number }): Organizacao {
+  const marca = (a: string) => (a === SEM_GRUPO ? '' : a)
+  const fixar = areas.filter((a) => a.id !== id && !lugarDoGrupo(org, marca(a.id))).map((a) => ({ grupo: marca(a.id), x: a.x, y: a.y }))
+  return posicionarGrupos(org, [...fixar, { grupo: marca(id), ...lugar }])
 }
 
 interface Colocada {
@@ -748,22 +849,61 @@ function arranjar(boxes: Box[], posicaoDe: (s: SessionView) => { x: number; y: n
 
 /**
  * Tira as sobreposições sem mudar a ordem: de cima para baixo, o card que encosta num dos anteriores anda
- * para o lado (se estava mais à direita dele do que abaixo) ou para baixo. Assim o card que cresce empurra
- * o vizinho de baixo, ou o do lado, e o card solto por cima de outro se encaixa ao lado ou embaixo dele.
+ * para o lado (se estava mais à direita dele do que abaixo) ou para baixo, deixando `folga` entre os dois.
+ * Assim o card que cresce empurra o vizinho de baixo, ou o do lado, e o card solto por cima de outro se
+ * encaixa ao lado ou embaixo dele. As faixas dos grupos usam o mesmo, com o espaço entre grupos e na
+ * ordem da diagonal (menor x + y fica, o outro anda), para o grupo que cresce para o lado empurrar o vizinho.
  */
-export function afastar<T extends { x: number; y: number; box: { w: number; h: number } }>(cards: T[]): T[] {
-  const ordem = cards.map((c) => ({ ...c })).sort((a, b) => a.y - b.y || a.x - b.x)
+export function afastar<T extends { x: number; y: number; box: { w: number; h: number } }>(
+  cards: T[],
+  folga: number = SIZE.folga,
+  ordenar: (a: T, b: T) => number = (a, b) => a.y - b.y || a.x - b.x,
+): T[] {
+  const ordem = cards.map((c) => ({ ...c })).sort(ordenar)
   const prontos: T[] = []
   for (const c of ordem) {
     for (let volta = 0; volta < 500; volta++) {
       const o = prontos.find((p) => c.x < p.x + p.box.w && p.x < c.x + c.box.w && c.y < p.y + p.box.h && p.y < c.y + c.box.h)
       if (!o) break
-      if (c.x - o.x > c.y - o.y) c.x = o.x + o.box.w + SIZE.folga
-      else c.y = o.y + o.box.h + SIZE.folga
+      if (c.x - o.x > c.y - o.y) c.x = o.x + o.box.w + folga
+      else c.y = o.y + o.box.h + folga
     }
     prontos.push(c)
   }
   return prontos
+}
+
+/**
+ * Onde fica cada faixa (pelo id). Sem nenhum grupo arrumado à mão, ficam empilhadas a partir de (0, 0), na
+ * ordem dada. Com algum, cada uma fica no seu lugar. As que não têm lugar (um grupo novo) vão embaixo de
+ * todas, alinhadas à esquerda da mais à esquerda, uma embaixo da outra. E a faixa que cresceu empurra a
+ * vizinha (o afastar, com o espaço entre grupos), sem mudar o lugar gravado.
+ */
+function arrumarFaixas(
+  faixas: { id: string; w: number; h: number }[],
+  lugarDe: (id: string) => { x: number; y: number } | null,
+): { livres: boolean; lugares: Map<string, { x: number; y: number }> } {
+  const empilhar = (lista: typeof faixas, x: number, y0: number) => {
+    let y = y0
+    return lista.map((f) => {
+      const lugar = { id: f.id, box: f, x, y }
+      y += f.h + SIZE.laneGap
+      return lugar
+    })
+  }
+  const marcadas = faixas.flatMap((f) => {
+    const p = lugarDe(f.id)
+    return p ? [{ id: f.id, box: f, x: p.x, y: p.y }] : []
+  })
+  if (marcadas.length === 0) {
+    return { livres: false, lugares: new Map(empilhar(faixas, 0, 0).map((l) => [l.id, { x: l.x, y: l.y }])) }
+  }
+  const soltas = faixas.filter((f) => !marcadas.some((m) => m.id === f.id))
+  const x0 = Math.min(...marcadas.map((m) => m.x))
+  const y0 = Math.max(...marcadas.map((m) => m.y + m.box.h)) + SIZE.laneGap
+  const diagonal = (a: { x: number; y: number }, b: { x: number; y: number }) => a.x + a.y - (b.x + b.y) || a.y - b.y || a.x - b.x
+  const todas = afastar([...marcadas, ...empilhar(soltas, x0, y0)], SIZE.laneGap, diagonal)
+  return { livres: true, lugares: new Map(todas.map((l) => [l.id, { x: l.x, y: l.y }])) }
 }
 
 interface Box {

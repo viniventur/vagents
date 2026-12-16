@@ -21,6 +21,12 @@ export interface Posicao {
   grupo: string
 }
 
+/** Onde você deixou um grupo no mapa: o canto de cima, à esquerda, da faixa dele, em pixels do canvas. */
+export interface LugarDoGrupo {
+  x: number
+  y: number
+}
+
 /**
  * Onde a árvore dos agentes fica no card: embaixo do cabeçalho e do plano, ou à direita deles (o card
  * fica mais largo e bem mais baixo quando o plano é comprido).
@@ -48,6 +54,11 @@ export interface Organizacao {
   sessoes: Record<string, AjusteDaSessao>
   /** Pasta → grupo: vale para as sessões abertas nela ou numa subpasta (a regra mais específica ganha). */
   pastas: Record<string, string>
+  /**
+   * Onde você deixou cada grupo no mapa, pelo id do grupo ("" para "sem grupo"). Sem nenhum, as faixas
+   * ficam empilhadas, no automático; com algum, cada uma fica no seu lugar.
+   */
+  lugaresDosGrupos?: Record<string, LugarDoGrupo>
 }
 
 export const VAZIA: Organizacao = { versao: 1, grupos: [], sessoes: {}, pastas: {} }
@@ -87,7 +98,21 @@ export function normalizar(bruto: unknown): Organizacao {
       if (typeof id === 'string' && ids.has(id)) pastas[pasta] = id
     }
   }
-  return { versao: 1, grupos, sessoes, pastas }
+  // O lugar de cada grupo no mapa ("" é o "sem grupo", que só existe enquanto houver grupos).
+  const lugaresDosGrupos: Record<string, LugarDoGrupo> = {}
+  if (grupos.length > 0 && o.lugaresDosGrupos && typeof o.lugaresDosGrupos === 'object') {
+    for (const [id, p] of Object.entries(o.lugaresDosGrupos as Record<string, Record<string, unknown> | null>)) {
+      if ((id !== '' && !ids.has(id)) || !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue
+      lugaresDosGrupos[id] = { x: Math.round(p.x as number), y: Math.round(p.y as number) }
+    }
+  }
+  return comLugares({ versao: 1, grupos, sessoes, pastas }, lugaresDosGrupos)
+}
+
+/** A organização com estes lugares dos grupos; sem nenhum, o campo sai (e as faixas voltam ao automático). */
+function comLugares(org: Organizacao, lugares: Record<string, LugarDoGrupo>): Organizacao {
+  const { lugaresDosGrupos: _antigos, ...resto } = org
+  return Object.keys(lugares).length > 0 ? { ...resto, lugaresDosGrupos: lugares } : resto
 }
 
 export function novoIdDeGrupo(): string {
@@ -172,7 +197,10 @@ export function alternarLugarDosAgentes(org: Organizacao, chave: string, padrao:
   return { ...org, sessoes }
 }
 
-/** Some com o grupo; as sessões dele voltam para "sem grupo" (no automático) e as regras de pasta dele somem. */
+/**
+ * Some com o grupo: as sessões dele voltam para "sem grupo" (no automático), e as regras de pasta e o lugar
+ * dele no mapa somem. Sem nenhum grupo, o lugar do "sem grupo" some também.
+ */
 export function apagarGrupo(org: Organizacao, id: string): Organizacao {
   const sessoes: Record<string, AjusteDaSessao> = {}
   for (const [chave, ajuste] of Object.entries(org.sessoes)) {
@@ -183,7 +211,9 @@ export function apagarGrupo(org: Organizacao, id: string): Organizacao {
     if (Object.keys(novo).length) sessoes[chave] = novo
   }
   const pastas = Object.fromEntries(Object.entries(org.pastas).filter(([, g]) => g !== id))
-  return { ...org, grupos: org.grupos.filter((g) => g.id !== id), sessoes, pastas }
+  const grupos = org.grupos.filter((g) => g.id !== id)
+  const lugares = grupos.length === 0 ? {} : Object.fromEntries(Object.entries(org.lugaresDosGrupos ?? {}).filter(([g]) => g !== id))
+  return comLugares({ ...org, grupos, sessoes, pastas }, lugares)
 }
 
 /** Troca um grupo de lugar com o vizinho (-1: para cima, 1: para baixo). */
@@ -227,7 +257,7 @@ export function temPosicoes(org: Organizacao): boolean {
   return Object.values(org.sessoes).some((a) => a.posicao !== undefined)
 }
 
-/** Volta todos os cards para a organização automática. */
+/** Volta todos os cards para a organização automática (o "Só os cards" do Reorganizar); os grupos ficam onde estão. */
 export function reorganizar(org: Organizacao): Organizacao {
   if (!temPosicoes(org)) return org
   const sessoes: Record<string, AjusteDaSessao> = {}
@@ -235,6 +265,29 @@ export function reorganizar(org: Organizacao): Organizacao {
     if (Object.keys(resto).length) sessoes[chave] = resto
   }
   return { ...org, sessoes }
+}
+
+/** Marca o lugar dos grupos no mapa (o grupo de cada um: o id, ou "" para "sem grupo"). */
+export function posicionarGrupos(org: Organizacao, lugares: { grupo: string; x: number; y: number }[]): Organizacao {
+  if (lugares.length === 0) return org
+  const novos = { ...org.lugaresDosGrupos }
+  for (const l of lugares) novos[l.grupo] = { x: Math.round(l.x), y: Math.round(l.y) }
+  return comLugares(org, novos)
+}
+
+/** O lugar marcado do grupo no mapa (o id, ou "" para "sem grupo"), se houver. */
+export function lugarDoGrupo(org: Organizacao, grupo: string): LugarDoGrupo | null {
+  return org.lugaresDosGrupos?.[grupo] ?? null
+}
+
+/** Algum grupo foi arrumado à mão no mapa? */
+export function temGruposArrumados(org: Organizacao): boolean {
+  return Object.keys(org.lugaresDosGrupos ?? {}).length > 0
+}
+
+/** Volta os grupos para o automático (empilhados); os cards ficam onde estão dentro de cada um. */
+export function reorganizarGrupos(org: Organizacao): Organizacao {
+  return temGruposArrumados(org) ? comLugares(org, {}) : org
 }
 
 /** O nome que você deu à sessão; vazio volta ao título do Claude. */
