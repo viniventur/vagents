@@ -77,9 +77,11 @@ import {
   alternarRecolhido,
   apagarGrupo,
   corDaSessao,
+  corDoSemGrupo,
   criarGrupo,
   definirCorDaSessao,
   definirCorDoGrupo,
+  definirCorDoSemGrupo,
   definirRegraDePasta,
   grupoDaSessao,
   moverGrupo,
@@ -185,7 +187,11 @@ interface SeletorAberto {
 }
 
 const mesmoAlvo = (a: AlvoDaCor, b: AlvoDaCor) =>
-  a.tipo === 'grupo' ? b.tipo === 'grupo' && a.id === b.id : b.tipo === 'sessao' && a.chave === b.chave
+  a.tipo === 'grupo'
+    ? b.tipo === 'grupo' && a.id === b.id
+    : a.tipo === 'sessao'
+      ? b.tipo === 'sessao' && a.chave === b.chave
+      : b.tipo === 'sem-grupo'
 
 function Tela() {
   const { retrato, noApp } = useRetrato()
@@ -612,14 +618,20 @@ function Tela() {
     [rf, mudarOrg],
   )
 
-  /** Abre o seletor de cor junto do botão (ou fecha, se já estava aberto para o mesmo grupo ou card). */
+  /** Abre o seletor de cor junto do botão (ou fecha, se já estava aberto para o mesmo grupo, "sem grupo" ou card). */
   const escolherCor = useCallback((alvo: AlvoDaCor, botao: HTMLElement, peloTeclado: boolean) => {
     const r = botao.getBoundingClientRect()
     setSeletor((aberto) => (aberto && mesmoAlvo(aberto.alvo, alvo) ? null : { alvo, ancora: { x: r.x, y: r.y, w: r.width, h: r.height }, botao, peloTeclado }))
   }, [])
   const mudarCor = useCallback(
     (alvo: AlvoDaCor, cor: string | null) =>
-      mudarOrg((o) => (alvo.tipo === 'grupo' ? definirCorDoGrupo(o, alvo.id, cor) : definirCorDaSessao(o, alvo.chave, cor))),
+      mudarOrg((o) =>
+        alvo.tipo === 'grupo'
+          ? definirCorDoGrupo(o, alvo.id, cor)
+          : alvo.tipo === 'sem-grupo'
+            ? definirCorDoSemGrupo(o, cor)
+            : definirCorDaSessao(o, alvo.chave, cor),
+      ),
     [mudarOrg],
   )
 
@@ -675,7 +687,7 @@ function Tela() {
     [mudarOrg, criarGrupoCom, escolherCor, mudarCor, saida.executar],
   )
 
-  // O que o seletor de cor mostra: o nome e a cor de agora do grupo ou do card. Se o grupo foi apagado,
+  // O que o seletor de cor mostra: o nome e a cor de agora do grupo, do "sem grupo" ou do card. Se o grupo foi apagado,
   // ou a sessão saiu da tela, ou você trocou de vista, ele fecha.
   const noSeletor = useMemo(() => {
     if (!seletor) return null
@@ -684,6 +696,8 @@ function Tela() {
       const g = org.grupos.find((x) => x.id === a.id)
       return g ? { titulo: `Cor do grupo “${g.nome}”`, cor: g.cor ?? null } : null
     }
+    // O "sem grupo" só aparece com grupos: sem nenhum, o seletor fecha.
+    if (a.tipo === 'sem-grupo') return org.grupos.length > 0 ? { titulo: 'Cor do “Sem grupo”', cor: corDoSemGrupo(org) } : null
     const s = sessoes.find((x) => x.key === a.chave)
     return s ? { titulo: `Cor do card “${nomeDaSessao(org, s)}”`, cor: corDaSessao(org, a.chave) } : null
   }, [seletor, org, sessoes])
@@ -1055,7 +1069,7 @@ function Tela() {
 
       {seletor && noSeletor && (
         <SeletorDeCor
-          key={seletor.alvo.tipo === 'grupo' ? `g:${seletor.alvo.id}` : `s:${seletor.alvo.chave}`}
+          key={seletor.alvo.tipo === 'grupo' ? `g:${seletor.alvo.id}` : seletor.alvo.tipo === 'sessao' ? `s:${seletor.alvo.chave}` : 'sem-grupo'}
           titulo={noSeletor.titulo}
           cor={noSeletor.cor}
           ancora={seletor.ancora}
@@ -1462,10 +1476,10 @@ function Ajustes(props: {
   )
 }
 
-/** No minimapa, o grupo e o card com cor escolhida aparecem com ela (os outros ficam com a do CSS). */
+/** No minimapa, o grupo (e o "sem grupo") e o card com cor escolhida aparecem com ela (os outros ficam com a do CSS). */
 function corNoMinimapa(node: Node): string {
   const n = node as FlowNode
-  if (n.type === 'lane' && n.data.grupo?.cor) return `color-mix(in oklab, ${n.data.grupo.cor} 22%, var(--faixa))`
+  if (n.type === 'lane' && n.data.cor) return `color-mix(in oklab, ${n.data.cor} 22%, var(--faixa))`
   if (n.type === 'session' && n.data.cor) return `color-mix(in oklab, ${n.data.cor} 30%, var(--sessao))`
   return ''
 }

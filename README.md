@@ -279,10 +279,11 @@ numa sessão vale mais que a regra.
 Por padrão, tudo fica com as cores de sempre; a cor é só se você quiser. A paleta ao lado do nome do
 grupo abre o seletor de cor: escolha qualquer cor na área de cor e na faixa de matiz, numa das cores
 prontas, ou digite o hex. O quadro do grupo fica com um tom dela, e a borda também; a paleta vira um
-quadradinho com a cor escolhida. Cada card pode ter a sua cor do mesmo jeito: a paleta aparece no
-canto do card quando o mouse passa por ele (e também no painel da sessão, e antes do nome, na lista).
-A faixa no alto do card continua mostrando o estado da sessão. **Usar o padrão** volta à cor de
-sempre.
+quadradinho com a cor escolhida. O "Sem grupo" também tem a sua paleta: com uma cor, ele continua
+tracejado, com a borda na cor e um tom leve dela no fundo. Cada card pode ter a sua cor do mesmo jeito:
+a paleta aparece no canto do card quando o mouse passa por ele (e também no painel da sessão, e antes
+do nome, na lista). A faixa no alto do card continua mostrando o estado da sessão. **Usar o padrão**
+volta à cor de sempre.
 
 ![O seletor de cor do grupo "Loja online": arrastar na área de cor pinta o grupo na hora; depois, o card "Checkout com Pix" fica azul pelo hex](docs/cores.webp)
 
@@ -531,7 +532,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.8.0 src-tauri/target/release/bundle/nsis/vAgents_0.8.0_x64-setup.exe --title "vAgents 0.8.0" --notes-file docs/release-0.8.0.md
+gh release create v0.8.1 src-tauri/target/release/bundle/nsis/vAgents_0.8.1_x64-setup.exe --title "vAgents 0.8.1" --notes-file docs/release-0.8.1.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.

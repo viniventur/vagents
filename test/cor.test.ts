@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionView, Snapshot } from '../shared/model.ts'
-import { buildGraph } from '../src/layout.ts'
+import { SEM_GRUPO, buildGraph, laneNodeId } from '../src/layout.ts'
 import { CORES_PRONTAS, hexParaHsv, hsvParaHex, normalizarHex } from '../src/lib/cor.ts'
+import { montarDocumento } from '../src/lib/exportar.ts'
 import { montarLista } from '../src/lib/lista.ts'
 import {
   VAZIA,
   alternarRecolhido,
+  apagarGrupo,
   corDaSessao,
+  corDoSemGrupo,
   criarGrupo,
   definirCorDaSessao,
   definirCorDoGrupo,
+  definirCorDoSemGrupo,
   moverSessao,
   normalizar,
   renomearSessao,
@@ -106,5 +110,73 @@ describe('a cor do grupo e do card', () => {
     expect(naLista.find((s) => s.sessao.key === 'a')?.cor).toBe('#0088b0')
     expect(naLista.find((s) => s.sessao.key === 'b')?.cor).toBeNull()
     expect(lista.secoes.find((s) => s.id === 'loja')?.grupo?.cor).toBe('#c9a227')
+  })
+})
+
+describe('a cor do "Sem grupo"', () => {
+  it('é guardada, trocada e tirada (null volta à de sempre); um hex inválido não muda nada', () => {
+    expect(corDoSemGrupo(VAZIA)).toBeNull()
+    const azul = definirCorDoSemGrupo(VAZIA, '#2F6FD0')
+    expect(azul.corDoSemGrupo).toBe('#2f6fd0')
+    expect(corDoSemGrupo(azul)).toBe('#2f6fd0')
+    expect(corDoSemGrupo(definirCorDoSemGrupo(azul, '#abc'))).toBe('#aabbcc')
+    expect(definirCorDoSemGrupo(azul, 'azul')).toBe(azul)
+    expect('corDoSemGrupo' in definirCorDoSemGrupo(azul, null)).toBe(false)
+  })
+
+  it('não se perde quando o último grupo é apagado', () => {
+    const org = definirCorDoSemGrupo(criarGrupo(VAZIA, 'Loja', 'loja').org, '#2e9e6a')
+    expect(corDoSemGrupo(apagarGrupo(org, 'loja'))).toBe('#2e9e6a')
+  })
+
+  it('do arquivo, vale só um hex de verdade, com ou sem grupos', () => {
+    expect(normalizar({ grupos: [], sessoes: {}, pastas: {}, corDoSemGrupo: '#7B5CC4' }).corDoSemGrupo).toBe('#7b5cc4')
+    for (const ruim of ['vermelho', 12, null, { r: 1 }]) {
+      expect('corDoSemGrupo' in normalizar({ grupos: [], sessoes: {}, pastas: {}, corDoSemGrupo: ruim })).toBe(false)
+    }
+  })
+
+  const sessao = (key: string): SessionView => ({
+    key,
+    sessionId: key,
+    configDir: 'cfg',
+    account: 'Pessoal',
+    cwd: 'D:\\x',
+    project: 'x',
+    title: key,
+    status: 'idle',
+    updatedAt: 1_000_000,
+    agents: [],
+  })
+  const snap: Snapshot = { generatedAt: 1_000_000, configDirs: ['cfg'], retentionMs: 0, sessions: [sessao('a'), sessao('b')] }
+  const janela = 3_600_000
+
+  it('chega já resolvida à faixa do mapa, à seção da lista e à do documento', () => {
+    let org = definirCorDoGrupo(criarGrupo(VAZIA, 'Loja', 'loja').org, 'loja', '#c9a227')
+    org = definirCorDoSemGrupo(moverSessao(org, 'a', 'loja'), '#0088b0')
+
+    const g = buildGraph(snap, { expanded: new Set(), endedWindowMs: janela, selectedId: null, organizacao: org })
+    const faixa = (id: string) => g.nodes.find((n) => n.id === id)?.data as { cor: string | null } | undefined
+    expect(faixa(laneNodeId('loja'))?.cor).toBe('#c9a227')
+    expect(faixa(laneNodeId(SEM_GRUPO))?.cor).toBe('#0088b0')
+
+    const lista = montarLista(snap, { endedWindowMs: janela, organizacao: org, abertos: new Set() })
+    expect(lista.secoes.map((s) => s.cor)).toEqual(['#c9a227', '#0088b0'])
+
+    const doc = montarDocumento(snap, org, { endedWindowMs: janela })
+    expect(doc?.secoes.map((s) => s.cor)).toEqual(['#c9a227', '#0088b0'])
+
+    // Sem a cor do "sem grupo", a dele é null; a do grupo continua vindo do grupo.
+    const semCor = definirCorDoSemGrupo(org, null)
+    expect(montarLista(snap, { endedWindowMs: janela, organizacao: semCor, abertos: new Set() }).secoes.map((s) => s.cor)).toEqual([
+      '#c9a227',
+      null,
+    ])
+  })
+
+  it('sem grupos, a seção única não leva a cor do "sem grupo"', () => {
+    const org = definirCorDoSemGrupo(VAZIA, '#0088b0')
+    expect(montarLista(snap, { endedWindowMs: janela, organizacao: org, abertos: new Set() }).secoes.map((s) => s.cor)).toEqual([null])
+    expect(montarDocumento(snap, org, { endedWindowMs: janela })?.secoes.map((s) => s.cor)).toEqual([null])
   })
 })

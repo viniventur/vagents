@@ -780,6 +780,11 @@ body,
   background: color-mix(in oklab, var(--cor-grupo) var(--tom-faixa), var(--faixa));
   border-color: color-mix(in oklab, var(--cor-grupo) 55%, var(--faixa));
 }
+/* O "sem grupo" com cor continua com cara de "sem grupo": tracejado, com a borda na cor e só um tom leve
+   dela por cima do mapa. O grupo-alvo do arraste continua por cima. */
+.faixa.is-sem-grupo.tem-cor:not(.is-alvo) {
+  background: color-mix(in oklab, var(--cor-grupo) calc(var(--tom-faixa) / 2), transparent);
+}
 .faixa.is-alvo {
   border: 2px dashed var(--color-ciano);
   background: color-mix(in srgb, var(--color-ciano) 8%, var(--faixa));
@@ -792,6 +797,9 @@ body,
 .react-flow__node.is-arrastando .faixa.is-sem-grupo {
   background: var(--faixa);
   border-style: solid;
+}
+.react-flow__node.is-arrastando .faixa.is-sem-grupo.tem-cor {
+  background: color-mix(in oklab, var(--cor-grupo) var(--tom-faixa), var(--faixa));
 }
 
 .faixa-cabeca {
@@ -1922,6 +1930,9 @@ svg.tarefa-marca.is-done {
 .lista-secao.tem-cor {
   background: color-mix(in oklab, var(--cor-grupo) var(--tom-faixa), var(--faixa));
   border-color: color-mix(in oklab, var(--cor-grupo) 55%, var(--faixa));
+}
+.lista-secao.is-sem-grupo.tem-cor:not(.is-alvo) {
+  background: color-mix(in oklab, var(--cor-grupo) calc(var(--tom-faixa) / 2), transparent);
 }
 .lista-secao.is-alvo {
   outline: 2px dashed var(--color-ciano);

@@ -3,6 +3,7 @@ import type { AgentStatus, AgentView, SessionStatus, SessionView, Snapshot } fro
 import {
   VAZIA,
   corDaSessao,
+  corDoSemGrupo,
   grupoDaSessao,
   lugarDoGrupo,
   lugarDosAgentes,
@@ -103,6 +104,8 @@ export type StatusCounts = Record<SessionStatus, number>
 /** Um grupo (ou o "sem grupo", com grupo null) como faixa do canvas. */
 export type LaneNodeData = {
   grupo: Grupo | null
+  /** A cor do quadro: a do grupo, ou a do "sem grupo" (null: a de sempre). */
+  cor: string | null
   contagem: StatusCounts
   total: number
   /** É para onde a sessão arrastada vai se você soltar agora. */
@@ -609,6 +612,7 @@ export function buildGraph(snapshot: Snapshot, opts: GraphOptions): Graph {
         position: { x, y },
         data: {
           grupo,
+          cor: grupo ? (grupo.cor ?? null) : corDoSemGrupo(org),
           contagem,
           total: doGrupo.length,
           alvo: false,

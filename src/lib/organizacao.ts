@@ -59,6 +59,8 @@ export interface Organizacao {
    * ficam empilhadas, no automático; com algum, cada uma fica no seu lugar.
    */
   lugaresDosGrupos?: Record<string, LugarDoGrupo>
+  /** A cor do quadro do "sem grupo" ("#rrggbb"); sem ela, a de sempre. Fica guardada mesmo sem grupos. */
+  corDoSemGrupo?: string
 }
 
 export const VAZIA: Organizacao = { versao: 1, grupos: [], sessoes: {}, pastas: {} }
@@ -106,7 +108,8 @@ export function normalizar(bruto: unknown): Organizacao {
       lugaresDosGrupos[id] = { x: Math.round(p.x as number), y: Math.round(p.y as number) }
     }
   }
-  return comLugares({ versao: 1, grupos, sessoes, pastas }, lugaresDosGrupos)
+  const corDoSemGrupo = typeof o.corDoSemGrupo === 'string' ? normalizarHex(o.corDoSemGrupo) : null
+  return comLugares({ versao: 1, grupos, sessoes, pastas, ...(corDoSemGrupo && { corDoSemGrupo }) }, lugaresDosGrupos)
 }
 
 /** A organização com estes lugares dos grupos; sem nenhum, o campo sai (e as faixas voltam ao automático). */
@@ -159,6 +162,19 @@ export function definirCorDoGrupo(org: Organizacao, id: string, cor: string | nu
       return valida ? { ...resto, cor: valida } : resto
     }),
   }
+}
+
+/** A cor do quadro do "sem grupo" (null: volta à de sempre). */
+export function definirCorDoSemGrupo(org: Organizacao, cor: string | null): Organizacao {
+  const valida = cor === null ? null : normalizarHex(cor)
+  if (cor !== null && !valida) return org
+  const { corDoSemGrupo: _antiga, ...resto } = org
+  return valida ? { ...resto, corDoSemGrupo: valida } : resto
+}
+
+/** A cor que você deu ao "sem grupo", se deu. */
+export function corDoSemGrupo(org: Organizacao): string | null {
+  return org.corDoSemGrupo ?? null
 }
 
 /** A cor do card da sessão (null: volta à de sempre). */

@@ -1,5 +1,11 @@
 # Mudanças
 
+## 0.8.1 - 2026-12-17
+
+- **A cor do "Sem grupo":** o "Sem grupo" ganha a paleta no cabeçalho, como os grupos, no mapa e na lista.
+  Com uma cor, ele continua tracejado, com a borda na cor e um tom leve dela no fundo. A cor aparece também
+  no minimapa e no documento de salvar e imprimir.
+
 ## 0.8.0 - 2026-12-16
 
 - **Mover os grupos:** no mapa, o grupo inteiro arrasta pelo cabeçalho, com todos os cards, e fica onde

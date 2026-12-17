@@ -171,8 +171,8 @@ function Secao({
   const nivelBase = temGrupos ? 2 : 1
   return (
     <section
-      className={cls('lista-secao', temGrupos ? !g && 'is-sem-grupo' : 'is-unica', g?.cor && 'tem-cor', props.alvo === secao.id && 'is-alvo')}
-      style={g?.cor ? ({ '--cor-grupo': g.cor } as CSSProperties) : undefined}
+      className={cls('lista-secao', temGrupos ? !g && 'is-sem-grupo' : 'is-unica', secao.cor && 'tem-cor', props.alvo === secao.id && 'is-alvo')}
+      style={secao.cor ? ({ '--cor-grupo': secao.cor } as CSSProperties) : undefined}
       data-alvo-grupo={secao.id}
       role="group"
       aria-label={g ? g.nome : 'Sem grupo'}
@@ -180,6 +180,7 @@ function Secao({
       {temGrupos && (
         <CabecalhoDoGrupo
           grupo={g}
+          cor={secao.cor}
           total={secao.sessoes.length}
           contagem={secao.contagem}
           editando={g !== null && props.editandoGrupo === g.id}

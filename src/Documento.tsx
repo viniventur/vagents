@@ -60,8 +60,8 @@ export function Documento({ doc }: { doc: DadosDoDocumento }) {
               {doc.secoes.map((secao) => (
                 <section
                   key={secao.grupo?.id ?? 'sem-grupo'}
-                  className={cls('documento-grupo', doc.temGrupos && 'com-cabeca', secao.grupo?.cor && 'tem-cor')}
-                  style={secao.grupo?.cor ? ({ '--cor-grupo': secao.grupo.cor } as CSSProperties) : undefined}
+                  className={cls('documento-grupo', doc.temGrupos && 'com-cabeca', secao.cor && 'tem-cor')}
+                  style={secao.cor ? ({ '--cor-grupo': secao.cor } as CSSProperties) : undefined}
                 >
                   {doc.temGrupos && (
                     <h2 className="documento-grupo-nome">

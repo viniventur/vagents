@@ -18,7 +18,7 @@ import {
   resumeCommand,
   waitingReason,
 } from '../text.ts'
-import { corDaSessao, grupoDaSessao, nomeDaSessao, type Grupo, type Organizacao } from './organizacao.ts'
+import { corDaSessao, corDoSemGrupo, grupoDaSessao, nomeDaSessao, type Grupo, type Organizacao } from './organizacao.ts'
 import { resumirPlano, resumoDoPlano, tempoDaEtapa, tempoDaTarefa } from './plano.ts'
 
 export type Formato = 'png' | 'pdf' | 'md' | 'json'
@@ -48,6 +48,8 @@ export interface SessaoNoDocumento {
 
 export interface SecaoNoDocumento {
   grupo: Grupo | null
+  /** A cor do quadro da seção: a do grupo, ou a do "sem grupo" (null: a de sempre; sem grupos, sempre null). */
+  cor: string | null
   sessoes: SessaoNoDocumento[]
 }
 
@@ -128,11 +130,12 @@ export function montarDocumento(retrato: Snapshot, org: Organizacao, opts: Opcoe
     ? [...org.grupos, null]
         .map((grupo) => ({
           grupo,
+          cor: grupo ? (grupo.cor ?? null) : corDoSemGrupo(org),
           sessoes: sessoes.filter((s) => (grupoDaSessao(org, s) ?? null) === (grupo?.id ?? null)).map(noDocumento),
         }))
         .filter((secao) => secao.sessoes.length > 0)
     : sessoes.length > 0
-      ? [{ grupo: null, sessoes: sessoes.map(noDocumento) }]
+      ? [{ grupo: null, cor: null, sessoes: sessoes.map(noDocumento) }]
       : []
 
   return {

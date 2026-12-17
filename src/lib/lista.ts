@@ -16,7 +16,7 @@ import {
   type Selection,
   type StatusCounts,
 } from '../layout.ts'
-import { corDaSessao, grupoDaSessao, nomeDaSessao, type Grupo, type Organizacao } from './organizacao.ts'
+import { corDaSessao, corDoSemGrupo, grupoDaSessao, nomeDaSessao, type Grupo, type Organizacao } from './organizacao.ts'
 
 /** Um nó da árvore de agentes de uma sessão: um agente (com os filhos dele) ou o "+N" de um pai. */
 export type NoDaLista =
@@ -37,6 +37,8 @@ export interface SecaoDaLista {
   /** O id do grupo, ou SEM_GRUPO. */
   id: string
   grupo: Grupo | null
+  /** A cor do quadro da seção: a do grupo, ou a do "sem grupo" (null: a de sempre; sem grupos, sempre null). */
+  cor: string | null
   contagem: StatusCounts
   sessoes: SessaoNaLista[]
 }
@@ -111,13 +113,13 @@ export function montarLista(snapshot: Snapshot, opts: OpcoesDaLista): Lista {
   }
 
   if (org.grupos.length === 0) {
-    const secoes = [{ id: SEM_GRUPO, grupo: null, contagem: contar(sessoes), sessoes: sessoes.map(naLista) }]
+    const secoes = [{ id: SEM_GRUPO, grupo: null, cor: null, contagem: contar(sessoes), sessoes: sessoes.map(naLista) }]
     return { temGrupos: false, sessoes, secoes, multiConfig, lookup }
   }
   const secoes: SecaoDaLista[] = [...org.grupos, null].map((grupo) => {
     const id = grupo?.id ?? SEM_GRUPO
     const doGrupo = sessoes.filter((s) => (grupoDaSessao(org, s) ?? SEM_GRUPO) === id)
-    return { id, grupo, contagem: contar(doGrupo), sessoes: doGrupo.map(naLista) }
+    return { id, grupo, cor: grupo ? (grupo.cor ?? null) : corDoSemGrupo(org), contagem: contar(doGrupo), sessoes: doGrupo.map(naLista) }
   })
   return { temGrupos: true, sessoes, secoes, multiConfig, lookup }
 }

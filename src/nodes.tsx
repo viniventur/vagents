@@ -41,8 +41,8 @@ import {
 } from './lib/plano.ts'
 import { AGENT_STATUS, ESPERANDO_SHELL, ORDEM_DOS_ESTADOS, SESSION_STATUS, duration, modelLabel, plural, relTime, waitingReason } from './text.ts'
 
-/** De quem é a cor que o seletor está mudando: o quadro de um grupo ou o card de uma sessão. */
-export type AlvoDaCor = { tipo: 'grupo'; id: string } | { tipo: 'sessao'; chave: string }
+/** De quem é a cor que o seletor está mudando: o quadro de um grupo, o do "sem grupo" ou o card de uma sessão. */
+export type AlvoDaCor = { tipo: 'grupo'; id: string } | { tipo: 'sem-grupo' } | { tipo: 'sessao'; chave: string }
 
 /** O que os nós pedem à tela (o App fornece): arrastar, renomear, colorir e mexer nos grupos. */
 export interface Acoes {
@@ -537,6 +537,7 @@ export function Contagem({ contagem }: { contagem: StatusCounts }) {
 /** O cabeçalho de um grupo (ou do "sem grupo"): o nome, as contagens e as ações. No mapa e na lista. */
 export function CabecalhoDoGrupo({
   grupo: g,
+  cor,
   total,
   contagem,
   editando,
@@ -548,6 +549,8 @@ export function CabecalhoDoGrupo({
   aoArrastar,
 }: {
   grupo: Grupo | null
+  /** A cor do quadro (a do grupo ou a do "sem grupo"), para o botão de cor. */
+  cor: string | null
   total: number
   contagem: StatusCounts
   editando: boolean
@@ -589,13 +592,11 @@ export function CabecalhoDoGrupo({
           {recolhido ? <CaretRight /> : <CaretDown />}
         </button>
       )}
-      {g && (
-        <BotaoDeCor
-          cor={g.cor ?? null}
-          rotulo={`Cor do grupo ${g.nome}`}
-          aoClicar={(botao, peloTeclado) => acoes.escolherCor({ tipo: 'grupo', id: g.id }, botao, peloTeclado)}
-        />
-      )}
+      <BotaoDeCor
+        cor={cor}
+        rotulo={g ? `Cor do grupo ${g.nome}` : 'Cor do Sem grupo'}
+        aoClicar={(botao, peloTeclado) => acoes.escolherCor(g ? { tipo: 'grupo', id: g.id } : { tipo: 'sem-grupo' }, botao, peloTeclado)}
+      />
       <h3 className="faixa-nome min-w-0">
         {g ? (
           <TextoEditavel
@@ -671,11 +672,12 @@ const LaneNode = memo(function LaneNode({ data }: NodeProps<LaneFlowNode>) {
   const g = data.grupo
   return (
     <div
-      className={cls('faixa', !g && 'is-sem-grupo', g?.cor && 'tem-cor', data.alvo && 'is-alvo')}
-      style={g?.cor ? ({ '--cor-grupo': g.cor } as CSSProperties) : undefined}
+      className={cls('faixa', !g && 'is-sem-grupo', data.cor && 'tem-cor', data.alvo && 'is-alvo')}
+      style={data.cor ? ({ '--cor-grupo': data.cor } as CSSProperties) : undefined}
     >
       <CabecalhoDoGrupo
         grupo={g}
+        cor={data.cor}
         total={data.total}
         contagem={data.contagem}
         editando={data.editando}
