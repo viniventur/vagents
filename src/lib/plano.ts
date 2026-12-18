@@ -185,6 +185,32 @@ export function etapaAntesDoTitulo(etapa: StageView, titulo: string): string | u
   return nome
 }
 
+/** Com mais tarefas que isso, a barra deixa de ter um quadradinho por tarefa. */
+export const MAX_CELULAS = 40
+/** Os respiros da barra, em px: entre uma etapa e outra, e entre as tarefas de uma etapa (os do CSS). */
+export const RESPIRO_ENTRE_ETAPAS = 5
+export const RESPIRO_ENTRE_TAREFAS = 2
+/** O menor quadradinho (ou trecho) que ainda se lê como um, em px. */
+export const MIN_CELULA = 4
+
+/**
+ * Como a barra do plano se desenha: um quadradinho por tarefa, um trecho por etapa (que enche conforme as
+ * tarefas dela) ou uma faixa contínua (feito, em andamento e o que falta). Sem a largura, como no card e no
+ * painel, só o número de tarefas conta; com ela (a lista, onde a coluna é fixa), vale a forma mais
+ * detalhada em que cada pedaço ainda tem MIN_CELULA, com os respiros.
+ */
+export type FormaDaBarra = 'tarefas' | 'etapas' | 'continua'
+
+export function formaDaBarra(r: ResumoDoPlano, largura = Infinity): FormaDaBarra {
+  const etapas = r.etapas.filter((e) => e.total > 0)
+  const entreEtapas = Math.max(0, etapas.length - 1) * RESPIRO_ENTRE_ETAPAS
+  const entreTarefas = Math.max(0, r.total - etapas.length) * RESPIRO_ENTRE_TAREFAS
+  if (r.total <= MAX_CELULAS && (largura - entreEtapas - entreTarefas) / r.total >= MIN_CELULA) return 'tarefas'
+  const menor = Math.min(...etapas.map((e) => e.total))
+  if (((largura - entreEtapas) * menor) / r.total >= MIN_CELULA) return 'etapas'
+  return 'continua'
+}
+
 /** O texto curto de uma etapa para a dica da barra: "Etapa 1 · Entender: 2 de 2". */
 export function dicaDoPlano(r: ResumoDoPlano): string {
   return r.etapas.map((e) => `${e.rotulo}: ${e.feitas} de ${e.total}`).join('\n')

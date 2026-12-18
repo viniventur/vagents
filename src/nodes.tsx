@@ -13,7 +13,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import { Fragment, createContext, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { PlanView, SessionView, TaskStatus } from '../shared/model.ts'
+import type { PlanView, SessionView, TaskStatus, TaskView } from '../shared/model.ts'
 import { NowContext } from './hooks.ts'
 import {
   PLANO_COMPLETO,
@@ -34,6 +34,7 @@ import {
   agoraDoPlano,
   dicaDoPlano,
   focoDoPlano,
+  formaDaBarra,
   resumirPlano,
   tempoDaEtapa,
   tempoDaTarefa,
@@ -290,30 +291,45 @@ const SessionNode = memo(function SessionNode({ data }: NodeProps<SessionFlowNod
   )
 }, soOData)
 
-/** Com mais tarefas que isso, cada etapa vira uma faixa que enche, em vez de um quadradinho por tarefa. */
-const MAX_CELULAS = 40
-
 /**
  * A barra do plano: um quadradinho por tarefa (cheio: concluída; em ciano: em andamento; vazado: por
- * fazer), com um respiro entre uma etapa e outra.
+ * fazer), com um respiro entre uma etapa e outra. Quando os quadradinhos não cabem (muitas tarefas, ou a
+ * `largura` curta da lista), cada etapa vira um trecho que enche; e, se nem os trechos cabem, a barra vira
+ * uma faixa só (formaDaBarra).
  */
-export function BarraDoPlano({ resumo, className }: { resumo: ResumoDoPlano; className?: string }) {
-  const porTarefa = resumo.total <= MAX_CELULAS
+export function BarraDoPlano({ resumo, className, largura }: { resumo: ResumoDoPlano; className?: string; largura?: number }) {
+  const forma = formaDaBarra(resumo, largura)
+  if (forma === 'continua') {
+    return (
+      <span className={cls('plano-barra', className)} aria-hidden>
+        <FaixaDoPlano tarefas={resumo.etapas.flatMap((e) => e.etapa.tasks)} />
+      </span>
+    )
+  }
   return (
     <span className={cls('plano-barra', className)} aria-hidden>
       {resumo.etapas.map((e, i) => (
         <span key={i} className="plano-trecho" style={{ flexGrow: e.total }}>
-          {porTarefa ? (
+          {forma === 'tarefas' ? (
             e.etapa.tasks.map((t) => <span key={t.id} className={cls('plano-celula', `is-${t.status}`)} />)
           ) : (
-            <>
-              <span className="plano-celula is-done" style={{ flexGrow: e.feitas }} />
-              <span className="plano-celula is-running" style={{ flexGrow: e.etapa.tasks.filter((t) => t.status === 'running').length }} />
-              <span className="plano-celula is-pending" style={{ flexGrow: e.etapa.tasks.filter((t) => t.status === 'pending').length }} />
-            </>
+            <FaixaDoPlano tarefas={e.etapa.tasks} />
           )}
         </span>
       ))}
+    </span>
+  )
+}
+
+/** Uma faixa contínua que enche: as concluídas, as em andamento e, vazado, as por fazer. */
+function FaixaDoPlano({ tarefas }: { tarefas: TaskView[] }) {
+  const quantas = (estado: TaskStatus) => tarefas.filter((t) => t.status === estado).length
+  return (
+    <span className="plano-faixa">
+      {(['done', 'running', 'pending'] as const).map((estado) => {
+        const n = quantas(estado)
+        return n > 0 && <span key={estado} className={cls('plano-celula', `is-${estado}`)} style={{ flexGrow: n }} />
+      })}
     </span>
   )
 }

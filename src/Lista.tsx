@@ -364,6 +364,12 @@ function LinhaDaSessao({
   )
 }
 
+/**
+ * A largura da barra na coluna Progresso, em px: a coluna é fixa (130 px; 120 na janela estreita), menos o
+ * "16/21" e o respiro, com folga. Com ela, a barra escolhe uma forma em que tudo caiba (formaDaBarra).
+ */
+const LARGURA_DA_BARRA = 80
+
 /** A barra do plano na linha da sessão, com "3/7": o clique abre o painel no plano. */
 function ProgressoDaSessao({ chave, plano }: { chave: string; plano: PlanView }) {
   const acoes = useAcoes()
@@ -380,7 +386,7 @@ function ProgressoDaSessao({ chave, plano }: { chave: string; plano: PlanView })
         acoes.verPlano(chave)
       }}
     >
-      <BarraDoPlano resumo={r} />
+      <BarraDoPlano resumo={r} largura={LARGURA_DA_BARRA} />
       <span className="linha-plano-conta">
         {r.feitas}/{r.total}
       </span>

@@ -4,6 +4,7 @@ import {
   agoraDoPlano,
   etapaAntesDoTitulo,
   focoDoPlano,
+  formaDaBarra,
   resumirPlano,
   resumoDoPlano,
   rotuloDaEtapa,
@@ -213,5 +214,28 @@ describe('a etapa antes do título', () => {
     expect(etapaAntesDoTitulo(etapa(undefined, 'Validar', []), 'Testar')).toBe('Validar')
     expect(etapaAntesDoTitulo(etapa(3, undefined, []), 'Testar')).toBe('Etapa 3')
     expect(etapaAntesDoTitulo(etapa(undefined, undefined, []), 'Testar')).toBeUndefined()
+  })
+})
+
+describe('a forma da barra', () => {
+  /** Um plano com etapas de tantas tarefas, todas por fazer. */
+  const comEtapas = (...tamanhos: number[]) => {
+    let id = 0
+    return resumirPlano(plano(...tamanhos.map((n, i) => etapa(i + 1, undefined, Array.from({ length: n }, () => tarefa(String(++id), 'pending'))))))
+  }
+
+  it('sem a largura (o card, o painel): um quadradinho por tarefa até 40, depois um trecho por etapa', () => {
+    expect(formaDaBarra(comEtapas(2, 3, 2))).toBe('tarefas')
+    expect(formaDaBarra(comEtapas(20, 20))).toBe('tarefas')
+    expect(formaDaBarra(comEtapas(20, 21))).toBe('etapas')
+  })
+
+  it('na lista, a forma mais detalhada que cabe: quadradinhos, trechos por etapa ou uma faixa só', () => {
+    // 7 tarefas em 3 etapas: 10 px de respiro entre as etapas, 8 entre as tarefas; sobram 7 px por tarefa.
+    expect(formaDaBarra(comEtapas(2, 3, 2), 70)).toBe('tarefas')
+    // 14 tarefas em 4 etapas: os quadradinhos teriam 2,5 px; os trechos, 11 px ou mais.
+    expect(formaDaBarra(comEtapas(3, 4, 4, 3), 70)).toBe('etapas')
+    // Como no plano real: 21 tarefas em 17 etapas; só os respiros entre as etapas já passam de 70 px.
+    expect(formaDaBarra(comEtapas(2, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1), 70)).toBe('continua')
   })
 })
