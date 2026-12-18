@@ -12,11 +12,12 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react'
-import { createContext, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { Fragment, createContext, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import type { PlanView, SessionView, TaskStatus } from '../shared/model.ts'
 import { NowContext } from './hooks.ts'
 import {
   PLANO_COMPLETO,
+  PLANO_RESUMIDO,
   SEM_GRUPO,
   SIZE,
   alturaDoPlano,
@@ -32,6 +33,7 @@ import type { Grupo, LugarDosAgentes } from './lib/organizacao.ts'
 import {
   agoraDoPlano,
   dicaDoPlano,
+  focoDoPlano,
   resumirPlano,
   tempoDaEtapa,
   tempoDaTarefa,
@@ -316,20 +318,30 @@ export function BarraDoPlano({ resumo, className }: { resumo: ResumoDoPlano; cla
   )
 }
 
+/** As medidas do plano resumido, para o CSS: as mesmas que o layout soma (PLANO_RESUMIDO). */
+const LINHAS_DO_RESUMO = {
+  '--resumo-topo': `${PLANO_RESUMIDO.topo}px`,
+  '--resumo-linha': `${PLANO_RESUMIDO.linha}px`,
+  '--resumo-descricao': `${PLANO_RESUMIDO.descricao}px`,
+} as CSSProperties
+
 /**
- * O plano no card, embaixo do cabeçalho: em que etapa a sessão está, quantas tarefas já foram feitas e o
- * que ela está fazendo agora. O clique abre o painel da sessão no plano; arrastar daqui move o card (o
- * verPlano ignora o clique que encerra um arraste).
+ * O plano no card, embaixo do cabeçalho: em que etapa a sessão está e quantas tarefas já foram feitas e,
+ * embaixo da barra, a tarefa de agora (com a descrição), a que veio antes e a que vem depois, cada uma
+ * com a etapa dela na frente. O clique abre
+ * o painel da sessão no plano; arrastar daqui move o card (o verPlano ignora o clique que encerra um
+ * arraste).
  */
 function PlanoNoCartao({ sessao: s, plano }: { sessao: SessionView; plano: PlanView }) {
   const acoes = useAcoes()
   const r = resumirPlano(plano)
+  const foco = focoDoPlano(r, s)
   const agora = agoraDoPlano(r, s)
   return (
     <button
       type="button"
       className={cls('plano-cartao nodrag nopan', r.completo && 'is-completo')}
-      style={{ height: SIZE.plano }}
+      style={{ ...LINHAS_DO_RESUMO, height: alturaDoPlano(s, 'resumido') }}
       title={`${dicaDoPlano(r)}\nClique para ver o plano, ou arraste para mudar o card de lugar`}
       onDoubleClick={(e) => e.stopPropagation()}
       onClick={(e) => {
@@ -337,15 +349,46 @@ function PlanoNoCartao({ sessao: s, plano }: { sessao: SessionView; plano: PlanV
         acoes.verPlano(s.key)
       }}
     >
-      <span className="plano-topo">
-        <span className="plano-etapa">{textoDaEtapa(r)}</span>
-        <span className="plano-conta">{textoDasFeitas(r)}</span>
+      <span className="plano-cartao-topo">
+        <span className="plano-topo">
+          <span className="plano-etapa">{textoDaEtapa(r)}</span>
+          <span className="plano-conta">{textoDasFeitas(r)}</span>
+        </span>
+        <BarraDoPlano resumo={r} />
       </span>
-      <BarraDoPlano resumo={r} />
-      <span className={cls('plano-agora', `is-${agora.tipo}`)}>
-        {agora.tipo === 'pronto' ? <Check className="plano-check" weight="bold" aria-hidden /> : <span className="ponto" aria-hidden />}
-        <span className="truncate">{agora.texto}</span>
-      </span>
+      {foco.length > 0 ? (
+        <span className="plano-foco">
+          {foco.map((f) => (
+            <Fragment key={f.papel}>
+              <span className={cls('plano-foco-rotulo', `is-${f.papel}`, f.viva && 'is-viva')}>{f.rotulo}</span>
+              <span
+                className={cls('plano-foco-tarefa', `is-${f.papel}`)}
+                title={`${f.rotulo}: ${f.etapa ? `${f.etapa} › ` : ''}${f.tarefa.title}${f.tarefa.description ? `\n${f.tarefa.description}` : ''}`}
+              >
+                {f.etapa && (
+                  <>
+                    <span className="plano-foco-etapa">{f.etapa}</span>
+                    <span className="plano-foco-sep" aria-hidden>
+                      ›
+                    </span>
+                  </>
+                )}
+                <span className="plano-foco-titulo">{f.tarefa.title}</span>
+              </span>
+              {f.descricao && (
+                <span className="plano-foco-descricao" title={f.descricao}>
+                  {f.descricao}
+                </span>
+              )}
+            </Fragment>
+          ))}
+        </span>
+      ) : (
+        <span className={cls('plano-agora', `is-${agora.tipo}`)}>
+          {agora.tipo === 'pronto' ? <Check className="plano-check" weight="bold" aria-hidden /> : <span className="ponto" aria-hidden />}
+          <span className="truncate">{agora.texto}</span>
+        </span>
+      )}
     </button>
   )
 }

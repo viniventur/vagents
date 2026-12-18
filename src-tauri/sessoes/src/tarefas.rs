@@ -44,6 +44,9 @@ pub(crate) struct TaskFile {
     pub(crate) stage_name: Option<String>,
     /// O número da etapa que veio no `metadata.etapa` ("2", "Etapa 2 · Implementar").
     pub(crate) stage_number: Option<u32>,
+    /// O `metadata.etapa` inteiro quando ele é só uma palavra e um número ("Fase 14"): vira o nome
+    /// da etapa se o título der a ela outro número ("Etapa 13 · Fase 14: travas").
+    pub(crate) stage_label: Option<String>,
 }
 
 /// Um arquivo da pasta e o que se leu dele da última vez. `task` é None quando ele não era uma
@@ -266,29 +269,37 @@ impl TaskList {
         let updated_at = tasks.iter().map(|(_, mtime)| *mtime).max().unwrap_or(0);
 
         // O número de cada tarefa: o do título, senão o do metadata, senão o de outra tarefa com o
-        // mesmo nome de etapa.
-        let parsed: Vec<(Option<u32>, &str)> = tasks
+        // mesmo nome de etapa. O nome: o do metadata, ou o metadata inteiro quando ele numera outra
+        // coisa ("Etapa 13 · …" com a etapa "Fase 14").
+        let parsed: Vec<(Option<u32>, &str, Option<String>)> = tasks
             .iter()
             .map(|(task, _)| {
                 let (number, title) = split_stage(&task.subject);
-                (number.or(task.stage_number), title)
+                let name = task
+                    .stage_name
+                    .clone()
+                    .or_else(|| match (number, task.stage_number) {
+                        (Some(a), Some(b)) if a != b => task.stage_label.clone(),
+                        _ => None,
+                    });
+                (number.or(task.stage_number), title, name)
             })
             .collect();
         let mut number_of_name: HashMap<String, u32> = HashMap::new();
-        for ((task, _), (number, _)) in tasks.iter().zip(&parsed) {
-            if let (Some(number), Some(name)) = (number, &task.stage_name) {
+        for (number, _, name) in &parsed {
+            if let (Some(number), Some(name)) = (number, name) {
                 number_of_name.entry(name.to_lowercase()).or_insert(*number);
             }
         }
 
         let mut stages: Vec<(StageKey, usize, StageView)> = Vec::new();
-        for (index, ((task, mtime), (number, title))) in tasks.iter().zip(&parsed).enumerate() {
+        for (index, ((task, mtime), (number, title, name))) in tasks.iter().zip(&parsed).enumerate()
+        {
             let number = number.or_else(|| {
-                task.stage_name
-                    .as_ref()
+                name.as_ref()
                     .and_then(|name| number_of_name.get(&name.to_lowercase()).copied())
             });
-            let key = match (number, &task.stage_name) {
+            let key = match (number, name) {
                 (Some(number), _) => StageKey::Number(number),
                 (None, Some(name)) => StageKey::Name(name.to_lowercase()),
                 (None, None) => StageKey::Loose,
@@ -297,7 +308,7 @@ impl TaskList {
             match stages.iter_mut().find(|(k, _, _)| *k == key) {
                 Some((_, _, stage)) => {
                     if stage.name.is_none() {
-                        stage.name.clone_from(&task.stage_name);
+                        stage.name.clone_from(name);
                     }
                     stage.tasks.push(view);
                 }
@@ -306,7 +317,7 @@ impl TaskList {
                     index,
                     StageView {
                         number,
-                        name: task.stage_name.clone(),
+                        name: name.clone(),
                         tasks: vec![view],
                     },
                 )),
@@ -374,17 +385,25 @@ pub(crate) fn parse_task(content: &str, file_id: &str) -> Option<TaskFile> {
         Some("deleted") => return None,
         _ => TaskStatus::Pending,
     };
-    let (stage_number, stage_name) = match task
+    let (stage_number, stage_name, stage_label) = match task
         .get("metadata")
         .and_then(Value::as_object)
         .and_then(|metadata| metadata.get("etapa"))
     {
         Some(Value::String(raw)) => {
             let (number, name) = split_numbered(raw);
-            (number, (!name.is_empty()).then(|| clip(name, MAX_ACTIVITY)))
+            // "Fase 14" (uma palavra e o número, sem nome): guardado inteiro, para o caso de o título
+            // numerar a etapa de outro jeito.
+            let label = (name.is_empty() && split_stage(raw).0.is_some())
+                .then(|| clip(js_trim(raw), MAX_ACTIVITY));
+            (
+                number,
+                (!name.is_empty()).then(|| clip(name, MAX_ACTIVITY)),
+                label,
+            )
         }
-        Some(Value::Number(n)) => (n.as_u64().and_then(|n| u32::try_from(n).ok()), None),
-        _ => (None, None),
+        Some(Value::Number(n)) => (n.as_u64().and_then(|n| u32::try_from(n).ok()), None, None),
+        _ => (None, None, None),
     };
     Some(TaskFile {
         id: id_text(task.get("id")).unwrap_or_else(|| file_id.to_string()),
@@ -394,6 +413,7 @@ pub(crate) fn parse_task(content: &str, file_id: &str) -> Option<TaskFile> {
         status,
         stage_name,
         stage_number,
+        stage_label,
     })
 }
 

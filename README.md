@@ -146,14 +146,17 @@ de cima rolam até as sessões de cada estado e as fazem piscar.
 Quando o Claude divide um trabalho em tarefas (com as ferramentas de tarefas do Claude Code), o card da
 sessão ganha o **plano**, embaixo do cabeçalho: a etapa em que ela está, quantas tarefas já foram feitas
 ("4 de 8"), uma barra com um quadradinho por tarefa, separada por etapa (cheio: feita; em ciano: em
-andamento; vazado: por fazer), e o que ela está fazendo agora. Numa sessão parada ou encerrada, ele diz
-quantas tarefas ficaram por fazer. O clique na barra abre o painel já no plano, com cada etapa, as
-tarefas dela, quanto cada uma levou e de que horas a que horas foi cada etapa. A lista ganha a coluna
-**Progresso**, e o plano vai junto no "Salvar como" e na impressão.
+andamento; vazado: por fazer) e, embaixo dela, três linhas: **Agora**, a tarefa em andamento, com a
+descrição dela; **Antes**, a última concluída; e **Depois**, a próxima por fazer, cada uma com a etapa
+dela na frente ("Etapa 12 › Fase 13: admin só pela VPN"). Sem nenhuma em andamento, a do meio é a que
+vem **A seguir**; numa sessão parada, a do meio diz onde ela **Parou**. O
+clique na barra abre o painel já no plano, com cada etapa, as tarefas dela, quanto cada uma levou e de
+que horas a que horas foi cada etapa. A lista ganha a coluna **Progresso**, e o plano vai junto no
+"Salvar como" e na impressão.
 
 Nos Ajustes, **Mostrar o plano** liga e desliga tudo isso, e **No mapa** escolhe como o card o mostra:
-**resumido**, com a barra, ou **completo**, com cada etapa, as tarefas e os horários dentro do card, como
-no painel (a árvore dos subagentes começa logo embaixo).
+**resumido**, com a barra e as tarefas de antes, de agora e de depois, ou **completo**, com cada etapa,
+as tarefas e os horários dentro do card, como no painel (a árvore dos subagentes começa logo embaixo).
 
 Com o plano comprido, o card fica alto. O botão ao lado da paleta, no canto do card (aparece quando o
 mouse passa por ele), leva a árvore dos subagentes para a **direita** do cabeçalho e do plano: o card
@@ -532,7 +535,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.8.1 src-tauri/target/release/bundle/nsis/vAgents_0.8.1_x64-setup.exe --title "vAgents 0.8.1" --notes-file docs/release-0.8.1.md
+gh release create v0.8.2 src-tauri/target/release/bundle/nsis/vAgents_0.8.2_x64-setup.exe --title "vAgents 0.8.2" --notes-file docs/release-0.8.2.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.
@@ -567,7 +570,7 @@ src-tauri/src/
 src/
   layout.ts          as caixas, as árvores, os grupos, o "pente" das ligações e os cards e grupos arrumados à mão
   lib/lista.ts       a lista: as linhas, o recolher e o expandir
-  lib/plano.ts       o plano resumido: a etapa de agora, quanto falta e o que está em andamento
+  lib/plano.ts       o plano resumido: a etapa de agora, quanto falta e as tarefas de antes, de agora e de depois
   lib/organizacao.ts os grupos, os nomes, as cores, o lugar dos cards e dos grupos e as regras por pasta
   lib/cor.ts         o hex e as contas do seletor de cor (matiz, saturação e brilho)
   lib/toque.ts       o seu arquivo de som virando um toque (WAV curto, sem silêncio, no volume certo)

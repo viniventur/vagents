@@ -12,8 +12,8 @@ function agente(id: string, descricao: string, tipo: string, status: AgentView['
   return { id, parentId: pai, description: descricao, agentType: tipo, model: 'claude-sonnet-5-5', status, startedAt: comecou, updatedAt: fim, activity: atividade, depth: pai ? 2 : 1 }
 }
 
-function tarefa(id: string, titulo: string, status: TaskView['status'], comecou?: number, fim?: number, fazendo?: string): TaskView {
-  return { id, title: titulo, status, activeForm: fazendo, createdAt: comecou, startedAt: comecou, finishedAt: fim }
+function tarefa(id: string, titulo: string, status: TaskView['status'], comecou?: number, fim?: number, fazendo?: string, descricao?: string): TaskView {
+  return { id, title: titulo, description: descricao, status, activeForm: fazendo, createdAt: comecou, startedAt: comecou, finishedAt: fim }
 }
 
 function etapa(numero: number | undefined, nome: string | undefined, tarefas: TaskView[]): StageView {
@@ -68,7 +68,15 @@ export function retratoDeExemplo(agora: number): Snapshot {
           etapa(2, 'Implementar', [
             tarefa('3', 'Escolher o gateway', 'done', ha(41), ha(30)),
             tarefa('4', 'Gerar o QR Code dinâmico', 'done', ha(30), ha(18)),
-            tarefa('5', 'Tratar o webhook de confirmação', 'running', ha(12), undefined, 'Tratando o webhook de confirmação'),
+            tarefa(
+              '5',
+              'Tratar o webhook de confirmação',
+              'running',
+              ha(12),
+              undefined,
+              'Tratando o webhook de confirmação',
+              'Conferir a assinatura do banco, marcar o pedido como pago e avisar o carrinho.',
+            ),
             tarefa('6', 'Criar a tabela de pagamentos', 'pending'),
           ]),
           etapa(3, 'Validar', [tarefa('7', 'Escrever os testes do Pix', 'pending'), tarefa('8', 'Testar na homologação', 'pending')]),

@@ -1045,19 +1045,27 @@ body,
   --c-tarefa-pendente: color-mix(in srgb, var(--color-texto) 26%, transparent);
 }
 
-/* No card, embaixo do cabeçalho. A altura vem do layout (SIZE.plano); a árvore dos agentes começa embaixo. */
+/* No card, embaixo do cabeçalho. A altura vem do layout (PLANO_RESUMIDO, pelas variáveis --resumo-*); a
+   árvore dos agentes começa embaixo. */
 .plano-cartao {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 7px;
   width: calc(100% - 24px);
   margin: 0 12px;
-  padding: 6px 10px 0;
+  padding: 0 10px;
   border-radius: var(--radius-md);
   text-align: left;
   color: inherit;
   cursor: pointer;
+}
+.plano-cartao-topo {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 7px;
+  height: var(--resumo-topo);
+  padding-top: 6px;
 }
 .plano-cartao:hover {
   background: color-mix(in srgb, var(--color-texto) 5%, transparent);
@@ -1155,6 +1163,75 @@ body,
   width: 13px;
   height: 13px;
   color: var(--c-tarefa-feita);
+}
+
+/* Embaixo da barra: a tarefa de antes, a de agora (com a descrição) e a de depois, com o rótulo à esquerda
+   e a etapa de cada uma antes do título. */
+.plano-foco {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+.plano-foco-rotulo {
+  line-height: var(--resumo-linha);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-neutro-600);
+  white-space: nowrap;
+}
+.plano-foco-rotulo.is-agora {
+  color: var(--color-neutro-800);
+}
+.plano-foco-rotulo.is-viva {
+  color: var(--c-tarefa-andamento);
+}
+/* A etapa da tarefa, em tom mais leve, antes do título: "Etapa 12 › Fase 13: admin só pela VPN". */
+.plano-foco-tarefa {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  line-height: var(--resumo-linha);
+  color: var(--color-neutro-700);
+}
+.plano-foco-etapa,
+.plano-foco-titulo,
+.plano-foco-descricao {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plano-foco-etapa {
+  flex: 0 1 auto;
+  max-width: 45%;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-neutro-600);
+}
+.plano-foco-sep {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--color-neutro-500);
+}
+.plano-foco-titulo {
+  flex: 1 1 0;
+  font-size: 12.5px;
+}
+.plano-foco-tarefa.is-agora .plano-foco-titulo {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-texto);
+}
+.plano-foco-descricao {
+  grid-column: 2;
+  line-height: var(--resumo-descricao);
+  font-size: 11.5px;
+  color: var(--color-neutro-600);
 }
 
 /* O plano completo no card (nos Ajustes): as etapas e as tarefas do painel, em linhas de altura fixa. O

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { PlanView, StageView, TaskView } from '../shared/model.ts'
 import {
   agoraDoPlano,
+  etapaAntesDoTitulo,
+  focoDoPlano,
   resumirPlano,
   resumoDoPlano,
   rotuloDaEtapa,
@@ -126,5 +128,90 @@ describe('o que o plano diz agora', () => {
     expect(resumoDoPlano(unica, { status: 'idle' })).toBe('1 de 2 tarefas concluídas · Parou com 1 tarefa por fazer')
     const pronto = resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'done')])))
     expect(resumoDoPlano(pronto, { status: 'idle' })).toBe('1 de 1 tarefa concluída')
+  })
+})
+
+describe('o resumo do card: antes, agora e depois', () => {
+  const linhas = (r: ReturnType<typeof resumirPlano>, status: 'running' | 'idle' = 'running') =>
+    focoDoPlano(r, { status }).map((f) => [f.papel, f.rotulo, f.tarefa.id])
+
+  it('em andamento: a última concluída antes, a de agora e a primeira por fazer depois, mesmo em outra etapa', () => {
+    expect(linhas(resumirPlano(noMeio))).toEqual([
+      ['antes', 'Antes', '3'],
+      ['agora', 'Agora', '4'],
+      ['depois', 'Depois', '5'],
+    ])
+    const fimDaEtapa = resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'done'), tarefa('2', 'running')]), etapa(2, 'B', [tarefa('3', 'pending')])))
+    expect(linhas(fimDaEtapa).map(([papel, , id]) => [papel, id])).toEqual([
+      ['antes', '1'],
+      ['agora', '2'],
+      ['depois', '3'],
+    ])
+    expect(focoDoPlano(resumirPlano(noMeio), { status: 'running' })[1]?.viva).toBe(true)
+  })
+
+  it('numa sessão parada, a de agora "Parou"; sem nenhuma em andamento, a próxima "A seguir"', () => {
+    const parada = focoDoPlano(resumirPlano(noMeio), { status: 'idle' })[1]
+    expect([parada?.rotulo, parada?.viva]).toEqual(['Parou', false])
+    const entreUmaEOutra = resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'done'), tarefa('2', 'pending'), tarefa('3', 'pending')])))
+    expect(linhas(entreUmaEOutra)).toEqual([
+      ['antes', 'Antes', '1'],
+      ['agora', 'A seguir', '2'],
+      ['depois', 'Depois', '3'],
+    ])
+  })
+
+  it('na primeira não há antes, na última não há depois, e com tudo feito não há linha', () => {
+    expect(linhas(resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'running'), tarefa('2', 'pending')]))))).toEqual([
+      ['agora', 'Agora', '1'],
+      ['depois', 'Depois', '2'],
+    ])
+    expect(linhas(resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'done'), tarefa('2', 'running')]))))).toEqual([
+      ['antes', 'Antes', '1'],
+      ['agora', 'Agora', '2'],
+    ])
+    expect(focoDoPlano(resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'done')]))))).toEqual([])
+  })
+
+  it('fora de ordem: antes pula as que não terminaram, depois pula as já feitas', () => {
+    const r = resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'done'), tarefa('2', 'pending'), tarefa('3', 'running'), tarefa('4', 'done'), tarefa('5', 'pending')])))
+    expect(linhas(r).map(([papel, , id]) => [papel, id])).toEqual([
+      ['antes', '1'],
+      ['agora', '3'],
+      ['depois', '5'],
+    ])
+  })
+
+  it('a descrição vai só na de agora, e só quando diz mais que o título', () => {
+    const com = resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'done', { description: 'x' }), tarefa('2', 'running', { description: ' Canário e links. ' })])))
+    expect(focoDoPlano(com).map((f) => f.descricao)).toEqual([undefined, 'Canário e links.'])
+    const repetida = resumirPlano(plano(etapa(1, 'A', [tarefa('1', 'running', { description: 'Tarefa 1' })])))
+    expect(focoDoPlano(repetida)[0]?.descricao).toBeUndefined()
+  })
+
+  it('cada linha traz a etapa dela antes do título, sem repetir o nome que o título já tem', () => {
+    expect(focoDoPlano(resumirPlano(noMeio)).map((f) => f.etapa)).toEqual(['Etapa 2 · Implementar', 'Etapa 2 · Implementar', 'Etapa 2 · Implementar'])
+    // Como no plano real: a etapa 13 se chama "Fase 14", e o título começa com isso.
+    const real = resumirPlano(
+      plano(
+        etapa(12, undefined, [tarefa('16', 'done', { title: 'Fase 13: admin só pela VPN' })]),
+        etapa(13, 'Fase 14', [tarefa('17', 'running', { title: 'Fase 14: travas e avaliação da IA' })]),
+        etapa(14, 'Stripe', [tarefa('18', 'pending', { title: 'Bloco 2: Stripe' })]),
+      ),
+    )
+    expect(focoDoPlano(real).map((f) => f.etapa)).toEqual(['Etapa 12', 'Etapa 13', 'Etapa 14 · Stripe'])
+  })
+})
+
+describe('a etapa antes do título', () => {
+  it('o número e o nome; o nome some quando o título já começa com ele; sem nada, nada', () => {
+    expect(etapaAntesDoTitulo(etapa(2, 'Implementar', []), 'Tratar o webhook')).toBe('Etapa 2 · Implementar')
+    expect(etapaAntesDoTitulo(etapa(13, 'Fase 14', []), 'Fase 14: travas')).toBe('Etapa 13')
+    expect(etapaAntesDoTitulo(etapa(13, 'fase 14', []), 'Fase 14 · travas')).toBe('Etapa 13')
+    // "Fase 1" não é o começo de "Fase 14".
+    expect(etapaAntesDoTitulo(etapa(1, 'Fase 1', []), 'Fase 14: travas')).toBe('Etapa 1 · Fase 1')
+    expect(etapaAntesDoTitulo(etapa(undefined, 'Validar', []), 'Testar')).toBe('Validar')
+    expect(etapaAntesDoTitulo(etapa(3, undefined, []), 'Testar')).toBe('Etapa 3')
+    expect(etapaAntesDoTitulo(etapa(undefined, undefined, []), 'Testar')).toBeUndefined()
   })
 })

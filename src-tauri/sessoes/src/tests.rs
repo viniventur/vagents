@@ -1544,6 +1544,14 @@ mod tarefas {
         )
         .unwrap();
         assert_eq!((t.stage_number, t.stage_name), (Some(4), None));
+        // Uma palavra e o número, sem nome: guardado inteiro, à parte.
+        let t = parse_task(&tarefa("6", "Etapa 13 · x", "pending", Some("Fase 14")), "6").unwrap();
+        assert_eq!(
+            (t.stage_number, t.stage_name, t.stage_label.as_deref()),
+            (Some(14), None, Some("Fase 14"))
+        );
+        let t = parse_task(&tarefa("6", "x", "pending", Some("3")), "6").unwrap();
+        assert_eq!(t.stage_label, None);
         // Sem id no arquivo, vale o nome dele.
         assert_eq!(
             parse_task(r#"{"subject":"x","status":"pending"}"#, "7")
@@ -1690,6 +1698,51 @@ mod tarefas {
         assert_eq!(andamento.finished_at, None);
         let pendente = &plano.stages[3].tasks[0];
         assert_eq!((pendente.started_at, pendente.finished_at), (None, None));
+    }
+
+    #[test]
+    fn a_etapa_que_o_metadata_numera_de_outro_jeito_ganha_esse_nome() {
+        // Como num plano real: o título conta as etapas ("Etapa 13 · …") e o metadata, as fases do
+        // documento ("Fase 14"). A fase vira o nome da etapa; repetir o número do título não.
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join(".claude");
+        let pasta = cfg.join("tasks").join("s");
+        fs::create_dir_all(&pasta).unwrap();
+        let tarefas = [
+            ("1", "Etapa 1 · Criar as worktrees", "completed", Some("Etapa 1")),
+            (
+                "2",
+                "Etapa 2 · Fase 14: travas e avaliação da IA",
+                "in_progress",
+                Some("Fase 14"),
+            ),
+            ("3", "Etapa 3 · Bloco 2: Stripe", "pending", Some("3")),
+            ("4", "Fase 4 · Lançar", "pending", Some("Fase 4")),
+        ];
+        for (id, titulo, estado, etapa) in tarefas {
+            fs::write(
+                pasta.join(format!("{id}.json")),
+                tarefa(id, titulo, estado, etapa),
+            )
+            .unwrap();
+        }
+        let mut lista = TaskList::new(&cfg.to_string_lossy(), "s");
+        lista.refresh(0, false);
+        let plano = lista.view().unwrap();
+        let etapas: Vec<(Option<u32>, Option<&str>, &str)> = plano
+            .stages
+            .iter()
+            .map(|e| (e.number, e.name.as_deref(), e.tasks[0].title.as_str()))
+            .collect();
+        assert_eq!(
+            etapas,
+            vec![
+                (Some(1), None, "Criar as worktrees"),
+                (Some(2), Some("Fase 14"), "Fase 14: travas e avaliação da IA"),
+                (Some(3), None, "Bloco 2: Stripe"),
+                (Some(4), None, "Lançar"),
+            ]
+        );
     }
 
     #[test]

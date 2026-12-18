@@ -1,5 +1,15 @@
 # Mudanças
 
+## 0.8.2 - 2026-12-18
+
+- **O plano resumido diz onde a sessão está:** embaixo da barra, o card mostra três linhas: **Agora**, a
+  tarefa em andamento, com a descrição dela; **Antes**, a última concluída; e **Depois**, a próxima por
+  fazer. Cada uma vem com a etapa dela na frente ("Etapa 12 › Fase 13: admin só pela VPN"), sem repetir o
+  nome que o título já traz. Sem tarefa em andamento, a do meio é a que vem **A seguir**; numa sessão
+  parada, ela diz onde a sessão **Parou**. Passar o mouse numa linha mostra o título e a descrição inteiros.
+- **O nome da etapa que o metadata numera de outro jeito:** com o título "Etapa 13 · …" e a etapa
+  "Fase 14" no metadata, a etapa aparece como "Etapa 13 · Fase 14", e não mais só "Etapa 13".
+
 ## 0.8.1 - 2026-12-17
 
 - **A cor do "Sem grupo":** o "Sem grupo" ganha a paleta no cabeçalho, como os grupos, no mapa e na lista.

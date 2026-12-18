@@ -14,14 +14,12 @@ import {
   type LugarDosAgentes,
   type Organizacao,
 } from './lib/organizacao.ts'
-import { resumirPlano, tempoDaEtapa, type ModoDoPlano } from './lib/plano.ts'
+import { focoDoPlano, resumirPlano, tempoDaEtapa, type ModoDoPlano } from './lib/plano.ts'
 
 /** Medidas fixas (em pixels do canvas) usadas no layout e nos componentes. */
 export const SIZE = {
   pad: 20,
   head: 124,
-  /** A barra do plano, embaixo do cabeçalho, quando a sessão tem uma lista de tarefas. */
-  plano: 72,
   mainW: 300,
   mainH: 116,
   agentW: 276,
@@ -58,6 +56,21 @@ export const SIZE = {
   recentDone: 3,
   /** Entre os cards arrumados à mão, quando um empurra o outro. */
   folga: 24,
+} as const
+
+/**
+ * O plano resumido no card: a altura de cada parte. O CSS usa as mesmas medidas (o card as passa por
+ * variáveis), e o layout as soma para a árvore dos agentes começar logo embaixo.
+ */
+export const PLANO_RESUMIDO = {
+  /** A etapa e a conta, a barra e o respiro embaixo dela. */
+  topo: 44,
+  /** A tarefa de antes, a de agora ou a de depois (ou, com tudo feito, "7 tarefas concluídas"). */
+  linha: 20,
+  /** A descrição da tarefa de agora, embaixo dela. */
+  descricao: 17,
+  /** Embaixo da última linha, antes da árvore. */
+  fim: 12,
 } as const
 
 /**
@@ -200,14 +213,21 @@ export interface Graph {
 }
 
 /**
- * O plano no card: nada (sem plano, ou desligado nos Ajustes), a barra do resumido ou, no completo, a barra
- * e cada etapa com as tarefas, linha por linha (PLANO_COMPLETO).
+ * O plano no card: nada (sem plano, ou desligado nos Ajustes); no resumido, a barra e as tarefas de antes,
+ * de agora (com a descrição) e de depois (PLANO_RESUMIDO); no completo, a barra e cada etapa com as
+ * tarefas, linha por linha (PLANO_COMPLETO).
  */
 export function alturaDoPlano(s: SessionView, modo: ModoDoPlano = 'resumido'): number {
   if (!s.plan || modo === 'oculto') return 0
-  if (modo === 'resumido') return SIZE.plano
+  const r = resumirPlano(s.plan)
+  if (modo === 'resumido') {
+    const l = PLANO_RESUMIDO
+    const foco = focoDoPlano(r)
+    const descricao = foco.some((f) => f.descricao) ? l.descricao : 0
+    return l.topo + Math.max(1, foco.length) * l.linha + descricao + l.fim
+  }
   const l = PLANO_COMPLETO
-  const etapas = resumirPlano(s.plan).etapas
+  const etapas = r.etapas
   const linhas = etapas.reduce((h, e) => h + l.etapa + (tempoDaEtapa(e) ? l.tempo : 0) + e.total * l.tarefa, 0)
   return l.topo + linhas + l.respiro * Math.max(0, etapas.length - 1) + l.fim
 }

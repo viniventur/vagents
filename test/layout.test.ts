@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentView, PlanView, SessionView, Snapshot } from '../shared/model.ts'
 import {
   PLANO_COMPLETO,
+  PLANO_RESUMIDO,
   SEM_GRUPO,
   SIZE,
   alturaDaCabeca,
@@ -133,15 +134,32 @@ describe('buildGraph', () => {
       plan: { stages: [{ number: 1, name: 'Ler', tasks: [{ id: '1', title: 'Ler', status: 'running' }] }], updatedAt: 0 },
     }
     const semPlano = session('q', 'running', [agent('x', 'running', 1)])
-    expect(alturaDaCabeca(comPlano)).toBe(SIZE.head + SIZE.plano)
+    // Só a tarefa de agora, sem descrição: a barra e uma linha.
+    const resumido = PLANO_RESUMIDO.topo + PLANO_RESUMIDO.linha + PLANO_RESUMIDO.fim
+    expect(alturaDaCabeca(comPlano)).toBe(SIZE.head + resumido)
     expect(alturaDaCabeca(semPlano)).toBe(SIZE.head)
     const graph = buildGraph(snap([comPlano, semPlano]), opts)
     const no = (id: string) => graph.nodes.find((n) => n.id === id)!
-    expect(no('s:p').height).toBe((no('s:q').height ?? 0) + SIZE.plano)
+    expect(no('s:p').height).toBe((no('s:q').height ?? 0) + resumido)
     // O agente principal (e o resto da árvore) fica abaixo da barra.
-    expect(no('m:p').position.y - no('s:p').position.y).toBe(SIZE.head + SIZE.plano)
+    expect(no('m:p').position.y - no('s:p').position.y).toBe(SIZE.head + resumido)
     expect(no('m:q').position.y - no('s:q').position.y).toBe(SIZE.head)
-    expect(no('a:p:x').position.y).toBeGreaterThanOrEqual(no('s:p').position.y + SIZE.head + SIZE.plano)
+    expect(no('a:p:x').position.y).toBeGreaterThanOrEqual(no('s:p').position.y + SIZE.head + resumido)
+  })
+
+  it('no plano resumido, o card ganha uma linha para a tarefa de antes, a de depois e a descrição da de agora', () => {
+    const l = PLANO_RESUMIDO
+    const comPlano = (plan: PlanView): SessionView => ({ ...session('p', 'running'), plan })
+    const tarefas = (...status: ('done' | 'running' | 'pending')[]): PlanView => ({
+      stages: [{ number: 1, tasks: status.map((st, i) => ({ id: String(i + 1), title: `T${i + 1}`, status: st })) }],
+      updatedAt: 0,
+    })
+    expect(alturaDoPlano(comPlano(tarefas('done', 'running', 'pending')))).toBe(l.topo + 3 * l.linha + l.fim)
+    expect(alturaDoPlano(comPlano(tarefas('running', 'pending')))).toBe(l.topo + 2 * l.linha + l.fim)
+    expect(alturaDoPlano(comPlano(tarefas('done', 'done')))).toBe(l.topo + l.linha + l.fim)
+    const comDescricao = tarefas('done', 'running')
+    comDescricao.stages[0]!.tasks[1]!.description = 'O que ela faz'
+    expect(alturaDoPlano(comPlano(comDescricao))).toBe(l.topo + 2 * l.linha + l.descricao + l.fim)
   })
 
   it('no plano completo, o card cresce linha por linha; com o plano desligado, fica sem ele', () => {
@@ -165,7 +183,8 @@ describe('buildGraph', () => {
     // As três etapas, os horários das duas que começaram, as quatro tarefas e os respiros entre as etapas.
     const completo = l.topo + 3 * l.etapa + 2 * l.tempo + 4 * l.tarefa + 2 * l.respiro + l.fim
     expect(alturaDoPlano(s, 'completo')).toBe(completo)
-    expect(alturaDoPlano(s, 'resumido')).toBe(SIZE.plano)
+    // Antes (Ler), agora (Fazer A) e depois (Fazer B).
+    expect(alturaDoPlano(s, 'resumido')).toBe(PLANO_RESUMIDO.topo + 3 * PLANO_RESUMIDO.linha + PLANO_RESUMIDO.fim)
     expect(alturaDoPlano(s, 'oculto')).toBe(0)
     expect(alturaDoPlano(session('q', 'idle'), 'completo')).toBe(0)
 
