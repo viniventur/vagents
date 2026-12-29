@@ -230,6 +230,14 @@ describe('a forma da barra', () => {
     expect(formaDaBarra(comEtapas(20, 21))).toBe('etapas')
   })
 
+  it('com mais de 15 etapas, uma faixa só, mesmo no card e no painel', () => {
+    const iguais = (etapas: number, tarefas: number) => comEtapas(...Array.from({ length: etapas }, () => tarefas))
+    expect(formaDaBarra(iguais(15, 1))).toBe('tarefas')
+    expect(formaDaBarra(iguais(15, 3))).toBe('etapas')
+    expect(formaDaBarra(iguais(16, 1))).toBe('continua')
+    expect(formaDaBarra(iguais(16, 3))).toBe('continua')
+  })
+
   it('na lista, a forma mais detalhada que cabe: quadradinhos, trechos por etapa ou uma faixa só', () => {
     // 7 tarefas em 3 etapas: 10 px de respiro entre as etapas, 8 entre as tarefas; sobram 7 px por tarefa.
     expect(formaDaBarra(comEtapas(2, 3, 2), 70)).toBe('tarefas')

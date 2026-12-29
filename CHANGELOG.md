@@ -1,5 +1,12 @@
 # Mudanças
 
+## 0.8.4 - 2026-12-29
+
+- **A barra do card e do painel com muitas etapas:** com dezenas de etapas, a barra do plano no mapa e no
+  painel virava uma fileira de pedacinhos, com espaços quase do tamanho deles. Com mais de 15 etapas, ela
+  agora é uma faixa só, como na lista: o feito, o que está em andamento e o que falta. Até 15, continua
+  separada por etapa.
+
 ## 0.8.3 - 2026-12-18
 
 - **A barra da lista com muitas etapas:** na coluna Progresso, com muitas etapas e tarefas, os respiros

@@ -294,8 +294,8 @@ const SessionNode = memo(function SessionNode({ data }: NodeProps<SessionFlowNod
 /**
  * A barra do plano: um quadradinho por tarefa (cheio: concluída; em ciano: em andamento; vazado: por
  * fazer), com um respiro entre uma etapa e outra. Quando os quadradinhos não cabem (muitas tarefas, ou a
- * `largura` curta da lista), cada etapa vira um trecho que enche; e, se nem os trechos cabem, a barra vira
- * uma faixa só (formaDaBarra).
+ * `largura` curta da lista), cada etapa vira um trecho que enche; e, com etapas demais ou sem lugar nem para
+ * os trechos, a barra vira uma faixa só (formaDaBarra).
  */
 export function BarraDoPlano({ resumo, className, largura }: { resumo: ResumoDoPlano; className?: string; largura?: number }) {
   const forma = formaDaBarra(resumo, largura)

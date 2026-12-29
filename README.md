@@ -151,9 +151,10 @@ descrição dela; **Antes**, a última concluída; e **Depois**, a próxima por 
 dela na frente ("Etapa 12 › Fase 13: admin só pela VPN"). Sem nenhuma em andamento, a do meio é a que
 vem **A seguir**; numa sessão parada, a do meio diz onde ela **Parou**. O
 clique na barra abre o painel já no plano, com cada etapa, as tarefas dela, quanto cada uma levou e de
-que horas a que horas foi cada etapa. A lista ganha a coluna **Progresso**, com a mesma barra; quando
-não há lugar para um quadradinho por tarefa, ela mostra um trecho por etapa, que enche, ou uma faixa
-só. O plano vai junto no "Salvar como" e na impressão.
+que horas a que horas foi cada etapa. A lista ganha a coluna **Progresso**, com a mesma barra. Quando
+não há lugar para um quadradinho por tarefa, a barra mostra um trecho por etapa, que enche; e, com mais
+de 15 etapas (ou menos, na coluna estreita da lista), uma faixa só. O plano vai junto no "Salvar como" e
+na impressão.
 
 Nos Ajustes, **Mostrar o plano** liga e desliga tudo isso, e **No mapa** escolhe como o card o mostra:
 **resumido**, com a barra e as tarefas de antes, de agora e de depois, ou **completo**, com cada etapa,
@@ -536,7 +537,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.8.3 src-tauri/target/release/bundle/nsis/vAgents_0.8.3_x64-setup.exe --title "vAgents 0.8.3" --notes-file docs/release-0.8.3.md
+gh release create v0.8.4 src-tauri/target/release/bundle/nsis/vAgents_0.8.4_x64-setup.exe --title "vAgents 0.8.4" --notes-file docs/release-0.8.4.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.
