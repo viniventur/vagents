@@ -7,6 +7,7 @@
 //! desiste do hook ou quando a sessão deixa de esperar (você respondeu no terminal).
 
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use vagents_sessoes::model::{SessionView, Snapshot};
@@ -46,6 +47,32 @@ fn lugar(app: &AppHandle, posicao: &str, largura: f64, altura: f64) -> Option<(f
     })
 }
 
+/// Uma linha de execução de cada vez abre a janela. O Tauri confere o rótulo antes de criar e só registra a
+/// janela depois de criada: duas linhas ao mesmo tempo (duas perguntas juntas, ou uma pergunta e a vigia)
+/// criavam duas janelas iguais, uma em cima da outra, e a primeira ficava sem registro. Ninguém mais a
+/// alcançava: ela não se ajustava ao cartão nem fechava depois da resposta.
+///
+/// Quem não pega a vez segue em frente, sem esperar: uma trava presa enquanto a janela nasce (o que espera a
+/// linha principal) poderia travar o app inteiro, como nas vagas dos avisos (aviso.rs).
+struct Vez(AtomicBool);
+
+/// A vez de quem está abrindo: ela acaba quando este valor sai de cena.
+struct NaVez<'a>(&'a Vez);
+
+impl Vez {
+    fn pegar(&self) -> Option<NaVez<'_>> {
+        (!self.0.swap(true, Ordering::SeqCst)).then(|| NaVez(self))
+    }
+}
+
+impl Drop for NaVez<'_> {
+    fn drop(&mut self) {
+        self.0 .0.store(false, Ordering::SeqCst);
+    }
+}
+
+static ABRINDO: Vez = Vez(AtomicBool::new(false));
+
 /// Abre, atualiza ou fecha a janela conforme as perguntas esperando. Com o Windows pedindo silêncio (tela
 /// cheia, apresentação), ela espera: a vigia tenta de novo a cada segundo.
 pub fn sincronizar(app: &AppHandle) {
@@ -53,6 +80,28 @@ pub fn sincronizar(app: &AppHandle) {
 }
 
 fn sincronizar_com(app: &AppHandle, forcar: bool) {
+    if conferir(app) || !(forcar || aviso::windows_aceita_avisos()) {
+        return;
+    }
+    {
+        // Outra linha já está abrindo: ela confere a lista quando terminar.
+        let Some(_vez) = ABRINDO.pegar() else {
+            return;
+        };
+        // A janela pode ter nascido entre a conferência e a vez.
+        if app.get_webview_window(JANELA).is_none() {
+            if let Err(erro) = abrir(app) {
+                eprintln!("[vagents] não deu para abrir a pergunta: {erro}");
+            }
+        }
+    }
+    // Enquanto a janela nascia, ninguém a via: o que chegou ou foi respondido nesse meio tempo vale agora.
+    conferir(app);
+}
+
+/// Leva as perguntas à janela aberta ou, sem nenhuma esperando, fecha a janela. Devolve false quando há
+/// perguntas e falta abrir a janela.
+fn conferir(app: &AppHandle) -> bool {
     let lista = app.state::<Pedidos>().lista();
     let janela = app.get_webview_window(JANELA);
     if lista.is_empty() {
@@ -60,23 +109,13 @@ fn sincronizar_com(app: &AppHandle, forcar: bool) {
             let _ = janela.close();
         }
         aviso::reservar(app, 0.0);
-        return;
+        return true;
     }
-    match janela {
-        Some(_) => {
-            let _ = app.emit_to(JANELA, "perguntas", &lista);
-        }
-        None if forcar || aviso::windows_aceita_avisos() => {
-            // Dois pedidos ao mesmo tempo podem tentar criar a janela: o segundo falha (o rótulo já existe), e
-            // a janela, ao abrir, pede a lista inteira.
-            if let Err(erro) = abrir(app) {
-                if app.get_webview_window(JANELA).is_none() {
-                    eprintln!("[vagents] não deu para abrir a pergunta: {erro}");
-                }
-            }
-        }
-        None => {}
+    if janela.is_none() {
+        return false;
     }
+    let _ = app.emit_to(JANELA, "perguntas", &lista);
+    true
 }
 
 fn abrir(app: &AppHandle) -> tauri::Result<()> {
@@ -128,10 +167,14 @@ fn chegou(app: &AppHandle, chave: &str) {
 }
 
 /// Dá nome às perguntas e tira as que já passaram (respondidas no terminal, sessão encerrada). Com
-/// perguntas esperando e a janela fechada (o Windows pedia silêncio), tenta abrir de novo.
+/// perguntas esperando e a janela fechada (o Windows pedia silêncio), tenta abrir de novo; sem nenhuma e a
+/// janela ainda aberta, fecha.
 pub fn rever(app: &AppHandle, retrato: Option<&Snapshot>) {
     let pedidos = app.state::<Pedidos>();
     if pedidos.vazia() {
+        if app.get_webview_window(JANELA).is_some() {
+            sincronizar(app);
+        }
         return;
     }
     let mut mexeu = false;
@@ -253,4 +296,23 @@ pub async fn testar_pergunta(app: AppHandle) -> Result<(), String> {
         aviso::tocar(&toque);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn so_uma_linha_abre_a_janela_de_cada_vez() {
+        let vez = Vez(AtomicBool::new(false));
+        let primeira = vez.pegar();
+        assert!(primeira.is_some());
+        // Quem chega enquanto a janela nasce desiste na hora, e não atrapalha a vez de quem está abrindo.
+        assert!(vez.pegar().is_none());
+        assert!(vez.pegar().is_none());
+        // Aberta a janela, a vez fica livre para a próxima.
+        drop(primeira);
+        assert!(vez.pegar().is_some());
+        assert!(vez.pegar().is_some());
+    }
 }

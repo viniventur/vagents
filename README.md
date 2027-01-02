@@ -537,7 +537,7 @@ Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf
 [CHANGELOG](CHANGELOG.md), gere o instalador com `pnpm app:build` e anexe-o a uma Release do GitHub:
 
 ```sh
-gh release create v0.8.4 src-tauri/target/release/bundle/nsis/vAgents_0.8.4_x64-setup.exe --title "vAgents 0.8.4" --notes-file docs/release-0.8.4.md
+gh release create v0.8.5 src-tauri/target/release/bundle/nsis/vAgents_0.8.5_x64-setup.exe --title "vAgents 0.8.5" --notes-file docs/release-0.8.5.md
 ```
 
 O botão "Baixar para Windows" aponta para a Release mais recente.

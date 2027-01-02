@@ -53,10 +53,13 @@ export function JanelaDaPergunta(props: { posicao: PosicaoDaPergunta; exemplo?: 
     if (!dentroDoApp()) return
     let viva = true
     const parar = api.aoMudarPerguntas((l) => viva && setLista(l))
-    api.perguntas().then(
-      (l) => viva && setLista(l),
-      () => undefined,
-    )
+    // Primeiro ouvir, depois pedir a lista: o que mudar enquanto a janela abre chega pelo evento.
+    const pedir = () =>
+      api.perguntas().then(
+        (l) => viva && setLista(l),
+        () => undefined,
+      )
+    void parar.then(pedir, pedir)
     return () => {
       viva = false
       void parar.then((f) => f())

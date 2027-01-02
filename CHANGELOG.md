@@ -1,5 +1,13 @@
 # Mudanças
 
+## 0.8.5 - 2027-01-02
+
+- **O popup da pergunta não fica mais preso na tela:** às vezes, o popup continuava aberto e clicável
+  depois de a pergunta ser respondida, com o cartão cortado. Duas partes do app abriam a janela ao mesmo
+  tempo, nasciam duas iguais, uma em cima da outra, e a de baixo ficava fora do controle do app. Agora só
+  uma abre de cada vez, a janela confere as perguntas de novo ao terminar de abrir e, sem pergunta
+  esperando, o app fecha a que tiver ficado aberta.
+
 ## 0.8.4 - 2026-12-29
 
 - **A barra do card e do painel com muitas etapas:** com dezenas de etapas, a barra do plano no mapa e no
